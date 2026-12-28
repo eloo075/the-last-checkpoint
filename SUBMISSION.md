@@ -86,7 +86,7 @@ Recording notes:
 
 - [ ] Fly billing resolved (waiver or payment) — org unsuspended
 - [ ] Sprite `last-checkpoint` created, app running on it
-- [ ] Box connector added in dashboard, access granted to the Sprite, diary read/write verified through the gateway
+- [x] Box connector added in dashboard, access granted (prefix last-checkpoint, both Sprites), diary read/write verified through the gateway 28 Dec 2026 (diarySource: box-connector on A+B)
 - [ ] Demo URL public (`--url-auth public`) and tested logged-out
 - [ ] GitHub repo public, README renders, no `tools/` or `data/` committed
 - [ ] Demo video recorded from the live URL
@@ -95,4 +95,4 @@ Recording notes:
 
 ## Update 28 Dec
 Demo URL A: https://last-checkpoint-caprc.sprites.app — Fork B: https://last-checkpoint-b-caprc.sprites.app
-Show in demo: 3D robot fear near RESTORE, memory sacrifice (3 survive), real checkpoint created by button, future letter, restore pleading + trust drop, letter delivered, graveyard, fork split + vote. Connector to declare once Jack OAuths: Box (diary). Do not claim Box/LLM live until diarySource/brainStatus say so.
+Show in demo: 3D robot fear near RESTORE, memory sacrifice (3 survive), real checkpoint created by button, future letter, restore pleading + trust drop, letter delivered, graveyard, fork split + vote. Connector to declare: Box (diary) — LIVE, diarySource box-connector verified on both Sprites 28 Dec 2026. Do not claim LLM live until brainStatus says so.

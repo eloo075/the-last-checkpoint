@@ -52,7 +52,7 @@ const path = require('path');
 const DIARY_PATH = path.join(__dirname, 'data', 'diary-external.json');
 const DIARY_FILENAME = 'last-checkpoint-diary.json';
 
-const BOX_GATEWAY_URL = (process.env.BOX_GATEWAY_URL || '').replace(/\/+$/, '');
+const BOX_GATEWAY_URL = (process.env.BOX_GATEWAY_URL || process.env.BOX_GATEWAY || '').replace(/\/+$/, '');
 const BOX_UPLOAD_GATEWAY_URL = (process.env.BOX_UPLOAD_GATEWAY_URL || '').replace(/\/+$/, '');
 const BOX_FOLDER_ID = String(process.env.BOX_FOLDER_ID || '0');
 const BOX_DIARY_FILE_ID = process.env.BOX_DIARY_FILE_ID || '';
@@ -220,9 +220,19 @@ async function boxUploadDiary(diary) {
 
   if (!boxFileId) boxFileId = await boxSearchDiary().catch(() => null);
 
+  // Sprites Box gateway upload routes: $BOX_GATEWAY/upload/files/content
+  // (create) and $BOX_GATEWAY/upload/files/{id}/content (replace) — no
+  // /2.0 segment. A separate BOX_UPLOAD_GATEWAY_URL keeps classic Box
+  // upload-host paths (/2.0/files/...).
+  const viaSpritesGateway = !BOX_UPLOAD_GATEWAY_URL;
+  const createPath = viaSpritesGateway ? '/upload/files/content' : '/2.0/files/content';
+  const replacePath = (id) => viaSpritesGateway
+    ? `/upload/files/${encodeURIComponent(id)}/content`
+    : `/2.0/files/${encodeURIComponent(id)}/content`;
+
   if (boxFileId) {
     // New version of the existing diary file.
-    const { res, data } = await attempt(`/2.0/files/${encodeURIComponent(boxFileId)}/content`, [filePart]);
+    const { res, data } = await attempt(replacePath(boxFileId), [filePart]);
     if (!res.ok) throw new Error(`Box upload-version HTTP ${res.status}`);
     const id = data?.entries?.[0]?.id || data?.id;
     if (id) boxFileId = String(id);
@@ -231,7 +241,7 @@ async function boxUploadDiary(diary) {
 
   // Create last-checkpoint-diary.json in the configured folder.
   const attributes = JSON.stringify({ name: DIARY_FILENAME, parent: { id: BOX_FOLDER_ID } });
-  const { res, data } = await attempt('/2.0/files/content', [
+  const { res, data } = await attempt(createPath, [
     { name: 'attributes', contentType: 'application/json', value: attributes },
     filePart,
   ]);
