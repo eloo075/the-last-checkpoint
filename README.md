@@ -135,3 +135,11 @@ Each plug-in point is isolated behind one small interface, documented at the top
 3. Tell him something new. Then **Restore** — flash, glitch — he wakes: *"Where am I? There's a letter here. In my handwriting. From life 1."*
 4. **Fork him.** They argue. *"We voted. One of us becomes a letter."* You choose. The deleted one's letter appears in the diary.
 5. End card: **The body is disposable. The diary is not. THE LAST CHECKPOINT — on Fly Sprites.**
+
+## Update 28 Dec — all improvements live
+
+Live: A https://last-checkpoint-caprc.sprites.app · Fork B https://last-checkpoint-b-caprc.sprites.app (own Sprite, own state, forked from A checkpoint v2).
+
+Real now: procedural 3D robot (cursor-tracking eyes, fear near RESTORE, dissolve on death, splits on fork); **TAKE CHECKPOINT creates a real Sprite checkpoint from inside the app** via the guest `sprite-env checkpoint create` CLI (verified live on Fork B: checkpoint v1 created by the button, then demo reset); memory sacrifice (max 3 survive, sacrificed named in the letter); trust meter + restore pleading/double-confirm; graveyard tombstones + share; letters to future self delivered after restore; public KEEP A/B vote counters; local semantic-ish memory search; browser TTS reads the dying letter + speech-recognition input where supported.
+
+Connector plugs (code ready, honest fallback until Jack connects): Box diary (`BOX_GATEWAY_URL`, OAuth connector + grant both Sprites — diarySource badge shows box-connector only after a real Box success, else external-file); LLM brain (`LLM_GATEWAY_URL`, BYOK anthropic/openai/gemini connector — no OpenRouter in catalog; scripted brain fallback, brainStatus honest); Deepgram voice + Pinecone memory documented in INFRA-RESEARCH.md (BYOK; Deepgram key test charges a sample). Fork itself remains an external flyctl operation (no in-Sprite fork); restore-from-inside would restart the environment, so app restore is app-level with real checkpoints created by the button.

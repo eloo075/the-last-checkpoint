@@ -92,3 +92,7 @@ Recording notes:
 - [ ] Demo video recorded from the live URL
 - [ ] X post published with video, @flydotio tagged (space after tag)
 - [ ] Form submitted with repo + demo + post links before Jan 1, 11:59 PM Pacific
+
+## Update 28 Dec
+Demo URL A: https://last-checkpoint-caprc.sprites.app — Fork B: https://last-checkpoint-b-caprc.sprites.app
+Show in demo: 3D robot fear near RESTORE, memory sacrifice (3 survive), real checkpoint created by button, future letter, restore pleading + trust drop, letter delivered, graveyard, fork split + vote. Connector to declare once Jack OAuths: Box (diary). Do not claim Box/LLM live until diarySource/brainStatus say so.
