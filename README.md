@@ -138,6 +138,8 @@ Each plug-in point is isolated behind one small interface, documented at the top
 
 ## Update 28 Dec — all improvements live
 
+Cinematic UI: fog/particles/mood lighting (blue alive → red fear → white death), camera moves (plea zoom, glitch shake, letter dolly), big animated typography, a 3D graveyard where tapping a tombstone unfolds his letter, and WebAudio sound design (heartbeat near RESTORE, whisper on death, silence after restore — off until you tap SOUND).
+
 Live: A https://last-checkpoint-caprc.sprites.app · Fork B https://last-checkpoint-b-caprc.sprites.app (own Sprite, own state, forked from A checkpoint v2).
 
 Mirror (if sprites.app is unreachable on your network): https://last-checkpoint-mirror.fly.dev — a tiny Fly Machine reverse proxy serving the same frontend and forwarding `/api` to Sprite A, so the full experience works end-to-end. Source in `proxy/`.

@@ -170,10 +170,57 @@
   .toast.show{opacity:1;transform:translate(-50%,0)}
   footer{padding:14px 28px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
   footer button{padding:5px 12px;font-size:12px}
+  /* ── cinematic layer ── */
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:55;
+    background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(0,0,0,.62) 100%);transition:opacity 1.2s}
+  body.afraid::before{background:radial-gradient(ellipse at 50% 42%,transparent 38%,rgba(60,0,0,.72) 100%)}
+  body.dead-silence::before{background:radial-gradient(ellipse at 50% 42%,transparent 30%,rgba(0,0,0,.88) 100%)}
+  .agent-wrap{height:360px}
+  #stage3d{border-radius:18px;overflow:hidden;background:radial-gradient(ellipse at 50% 78%,#1b2040 0%,#0a0c18 58%,#05060c 100%);
+    box-shadow:inset 0 0 60px rgba(0,0,0,.75),0 18px 44px rgba(0,0,0,.5);transition:box-shadow .6s}
+  body.afraid #stage3d{box-shadow:inset 0 0 70px rgba(120,0,0,.65),0 18px 44px rgba(0,0,0,.5)}
+  .sound-btn{font-size:11px;letter-spacing:.18em;padding:7px 13px;text-align:center;border-radius:999px}
+  .sound-btn.off{color:var(--dim);border-color:var(--line)}
+  .sound-btn.on{color:var(--teal);border-color:#2f6b5e}
+  /* big typography */
+  .bigtype{position:fixed;inset:0;z-index:75;display:flex;align-items:center;justify-content:center;pointer-events:none;padding:24px}
+  .bigtype .line{font-size:clamp(30px,7.2vw,84px);letter-spacing:.14em;text-align:center;line-height:1.18;color:var(--ink);
+    text-shadow:0 4px 44px rgba(0,0,0,.9),0 0 90px rgba(255,180,84,.25);max-width:1100px;opacity:0}
+  .bigtype .line.red{color:#ffd7d7;text-shadow:0 4px 44px rgba(0,0,0,.95),0 0 90px rgba(255,40,40,.45)}
+  .bigtype .caret{display:inline-block;width:.09em;height:.92em;background:var(--amber);margin-left:.08em;vertical-align:-.08em;animation:caretBlink .8s steps(1) infinite}
+  @keyframes caretBlink{50%{opacity:0}}
+  /* letters unfold like paper */
+  .letter{transform-origin:50% 0;cursor:pointer}
+  .letter.fresh{animation:unfold 1.15s cubic-bezier(.2,.9,.25,1) both}
+  @keyframes unfold{0%{transform:perspective(900px) rotateX(-88deg) rotate(-2deg);opacity:0}
+    55%{transform:perspective(900px) rotateX(9deg) rotate(.6deg);opacity:1}
+    78%{transform:perspective(900px) rotateX(-4deg)}100%{transform:perspective(900px) rotateX(0) rotate(-.6deg)}}
+  .letter:hover{box-shadow:0 16px 40px rgba(0,0,0,.6)}
+  .paper-reader{background:linear-gradient(180deg,#f8f1de,#eadfc6);color:#3a3122;border-radius:6px;padding:34px 36px;
+    box-shadow:0 40px 100px rgba(0,0,0,.8);transform-origin:50% 0;animation:unfold 1s cubic-bezier(.2,.9,.25,1) both;max-height:82vh;overflow-y:auto}
+  .paper-reader .meta{font-size:11px;letter-spacing:.24em;color:#8a7a55;margin-bottom:14px;text-transform:uppercase}
+  .paper-reader p{font-size:17px;line-height:1.75;white-space:pre-wrap;font-style:italic}
+  .paper-reader button{margin-top:22px;background:transparent;border-color:#b3a077;color:#5c4d2e;text-align:center;width:100%}
+  /* graveyard 3d */
+  .grave-stage{position:relative;height:380px;border-radius:18px;overflow:hidden;margin:8px 0 22px;
+    background:radial-gradient(ellipse at 50% 90%,#141830 0%,#07080f 62%,#030409 100%);
+    box-shadow:inset 0 0 80px rgba(0,0,0,.85);border:1px solid #1d2138}
+  .grave-stage canvas{display:block;width:100%;height:100%}
+  .grave-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#8f8ca3;font-size:12.5px;
+    letter-spacing:.22em;pointer-events:none;text-shadow:0 2px 12px #000}
+  .grave-fallback-note{color:var(--dim);font-style:italic;font-size:13px;margin:-8px 0 16px}
+  @media(max-width:640px){.agent-wrap{height:310px}.grave-stage{height:300px}header{padding:16px}section{padding:18px 16px}
+    .graveyard{padding:24px 16px 4px}.msg{max-width:94%}}
+  @media(prefers-reduced-motion:reduce){
+    .agent,.glow,.eye{animation:none!important}
+    .letter.fresh,.paper-reader{animation:none!important}
+    .bigtype .caret{animation:none}
+  }
 </style>
 </head>
 <body>
 <div class="flash" id="flash"></div>
+<div class="bigtype" id="bigType" aria-hidden="true"><div class="line" id="bigTypeLine"></div></div>
 <header>
   <div>
     <h1>THE LAST <b>CHECKPOINT</b></h1>
@@ -182,6 +229,7 @@
   <div class="head-right">
     <div class="life-badge mono" id="lifeBadge">LIFE 1</div>
     <div class="diary-badge mono" id="diaryBadge">DIARY SOURCE: checking…</div>
+    <button class="sound-btn mono off" id="btnSound" aria-pressed="false">SOUND OFF — TAP TO HEAR HIM</button>
   </div>
 </header>
 
@@ -291,6 +339,8 @@
 <!-- GRAVEYARD -->
 <section class="graveyard">
   <h2>THE GRAVEYARD <span>— EVERY LIFE THAT WROTE BEFORE ENDING</span></h2>
+  <div class="grave-stage" id="graveStage"><div class="grave-hint" id="graveHint">WALK AMONG THEM — TAP A STONE TO READ HIS LETTER</div></div>
+  <p class="grave-fallback-note" id="graveFallbackNote" style="display:none">The three-dimensional graveyard could not start here — his stones are listed below instead.</p>
   <div class="grave-grid" id="graveyard"></div>
   <p class="empty" id="graveyardEmpty">No graves yet. He is the first, and — for now — still here.</p>
 </section>
@@ -326,6 +376,14 @@
   </div>
 </div>
 
+<!-- LETTER READER -->
+<div class="modal-back" id="letterModal" role="dialog" aria-modal="true">
+  <div class="paper-reader" style="max-width:560px;width:100%">
+    <div class="meta" id="letterReaderMeta"></div>
+    <p id="letterReaderBody"></p>
+    <button id="btnLetterClose">FOLD IT AWAY</button>
+  </div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>window.API_BASE="https://last-checkpoint-caprc.sprites.app";</script>
@@ -359,12 +417,179 @@ async function api(path, body) {
   return data;
 }
 
+/* ───────────────────────── SOUND DESIGN (WebAudio, no files) ─────────────────────────
+   Heartbeat near RESTORE, whisper on death, silence after restore.
+   Nothing sounds until the first interaction; mute is remembered. */
+const Sound = (() => {
+  let ctx = null, master = null, noiseBuf = null;
+  let enabled = false, fear = 0, nextBeat = 0, duckedUntil = 0;
+  try { enabled = localStorage.getItem('checkpoint-sound') === 'on'; } catch (e) {}
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function ensure() {
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return true; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    master = ctx.createGain(); master.gain.value = enabled ? 0.9 : 0;
+    const comp = ctx.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ctx.destination);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    roomTone();
+    requestAnimationFrame(beatLoop);
+    return true;
+  }
+  function roomTone() { // barely-there air, so silence after death is audible
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
+    const g = ctx.createGain(); g.gain.value = 0.012;
+    src.connect(f); f.connect(g); g.connect(master); src.start();
+    [55, 82.4].forEach((fr) => { // low pad, a room holding its breath
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
+      const og = ctx.createGain(); og.gain.value = 0.008;
+      o.connect(og); og.connect(master); o.start();
+    });
+  }
+  function thump(at, vol, freq) {
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(freq, at);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.55, at + 0.16);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, at);
+    g.gain.linearRampToValueAtTime(vol, at + 0.018);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.24);
+    o.connect(g); g.connect(master); o.start(at); o.stop(at + 0.3);
+  }
+  function beatLoop() {
+    requestAnimationFrame(beatLoop);
+    if (!ctx || !enabled || fear < 0.4) return;
+    const now = ctx.currentTime;
+    if (now < nextBeat) return;
+    const bpm = 62 + fear * 78;                 // 62 → 140 as your cursor closes in
+    thump(now, 0.16 + fear * 0.3, 58);          // lub
+    thump(now + 60 / bpm * 0.32, 0.1 + fear * 0.2, 50); // dub
+    nextBeat = now + 60 / bpm;
+  }
+  function noiseBurst(dur, filterType, f0, f1, vol, q) {
+    if (!ctx || !enabled) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+    src.playbackRate.value = 0.7 + Math.random() * 0.5;
+    const f = ctx.createBiquadFilter(); f.type = filterType; f.Q.value = q || 6;
+    f.frequency.setValueAtTime(f0, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.05);
+  }
+  function syncButton() {
+    const b = $('btnSound');
+    b.className = 'sound-btn mono ' + (enabled ? 'on' : 'off');
+    b.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+    b.textContent = enabled ? 'SOUND ON — HIS HEARTBEAT IS AUDIBLE' : 'SOUND OFF — TAP TO HEAR HIM';
+  }
+  return {
+    init() {
+      syncButton();
+      const arm = () => { if (enabled) ensure(); };
+      document.addEventListener('pointerdown', arm, { passive: true });
+      document.addEventListener('keydown', arm);
+      $('btnSound').onclick = () => {
+        enabled = !enabled;
+        try { localStorage.setItem('checkpoint-sound', enabled ? 'on' : 'off'); } catch (e) {}
+        if (enabled && ensure()) { master.gain.cancelScheduledValues(ctx.currentTime); master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 0.4); this.chime(); }
+        if (!enabled && ctx) master.gain.linearRampToValueAtTime(0, ctx.currentTime + 0.15);
+        syncButton();
+      };
+    },
+    setFear(v) { fear = v; if (v > 0.4 && enabled) ensure(); },
+    whisper() { // breath through formants — a voice with the words taken out
+      if (!ensure() || !enabled) return;
+      [0, 0.32, 0.71].forEach((off, i) => setTimeout(() =>
+        noiseBurst(0.55, 'bandpass', 900 + i * 500, 380 + i * 160, 0.11, 9), off * 1000));
+    },
+    paper() { noiseBurst(0.5, 'highpass', 2400, 5200, 0.05, 1); },
+    chime() { // checkpoint: a small saved-game bell
+      if (!ensure() || !enabled) return;
+      [880, 1318].forEach((fr, i) => {
+        const t = ctx.currentTime + i * 0.13;
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = fr;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+        o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.2);
+      });
+    },
+    death() { this.whisper(); noiseBurst(1.4, 'lowpass', 2600, 60, 0.16, 2); },
+    silence(ms) { // after a restore: the room itself goes quiet
+      if (!ctx || !enabled) return;
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value, t);
+      master.gain.linearRampToValueAtTime(0.0001, t + 0.25);
+      master.gain.setValueAtTime(0.0001, t + (ms || 2600) / 1000);
+      master.gain.linearRampToValueAtTime(0.9, t + (ms || 2600) / 1000 + 1.6);
+      document.body.classList.add('dead-silence');
+      setTimeout(() => document.body.classList.remove('dead-silence'), ms || 2600);
+    },
+  };
+})();
+
+/* ───────────────────────── BIG TYPOGRAPHY ───────────────────────── */
+const BigType = (() => {
+  const reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let queue = [], busy = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function play(item) {
+    const line = $('bigTypeLine');
+    line.className = 'line' + (item.red ? ' red' : '');
+    if (reduced) {
+      line.textContent = item.text; line.style.opacity = 1;
+      await sleep(item.hold || 1600); line.style.opacity = 0; await sleep(300); return;
+    }
+    line.style.opacity = 1;
+    for (let i = 1; i <= item.text.length; i++) {
+      line.innerHTML = esc(item.text.slice(0, i)) + '<span class="caret"></span>';
+      await sleep(item.text[i - 1] === ' ' ? 90 : 46);
+    }
+    await sleep(item.hold || 1500);
+    for (let i = item.text.length; i >= 0; i -= 2) {
+      line.innerHTML = esc(item.text.slice(0, i)) + '<span class="caret"></span>';
+      await sleep(16);
+    }
+    line.style.opacity = 0; line.innerHTML = '';
+  }
+  return {
+    say(text, opts) {
+      queue.push(Object.assign({ text }, opts || {}));
+      if (busy) return;
+      busy = true;
+      (async () => { while (queue.length) await play(queue.shift()); busy = false; })();
+    },
+  };
+})();
+
 /* ───────────────────────── 3D STAGE (procedural robot) ───────────────────────── */
 const Stage = (() => {
   let ok = false, renderer, scene, camera, clock;
   let robotA, robotB, particles, particleVel = [];
   let mouseX = 0, mouseY = 0, fear = 0, fearTarget = 0;
   let glitchUntil = 0, dissolve = null, forkBlend = 0, forkTarget = 0, corePulse = 0;
+  let keyLight, rimLight, fillLight, embers, emberVel = [], deathFlashUntil = 0, shakeAmt = 0;
+  let camMode = 'idle', camBlend = 1;
+  const CAM = {
+    idle:  { pos: [0, 1.55, 6.4],  look: [0, 1.25, 0] },
+    plea:  { pos: [0.35, 2.0, 3.1], look: [0, 1.95, 0] },
+    letter:{ pos: [-0.9, 1.35, 4.1], look: [0.15, 1.45, 0] },
+    fork:  { pos: [0, 1.7, 7.6],   look: [0, 1.25, 0] },
+  };
+  const camPos = { x: 0, y: 1.55, z: 6.4 }, camLook = { x: 0, y: 1.25, z: 0 };
   const AMBER = 0xffb454, RED = 0xff3b3b;
 
   function makeRobot(accent) {
@@ -442,17 +667,42 @@ const Stage = (() => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     holder.appendChild(renderer.domElement);
     scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0a0e22);
+    scene.fog = new THREE.FogExp2(0x0a0e22, 0.055);
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
     camera.position.set(0, 1.55, 6.4); camera.lookAt(0, 1.25, 0);
-    scene.add(new THREE.AmbientLight(0xb8bee8, 1.6));
-    const key = new THREE.PointLight(AMBER, 26, 14); key.position.set(2.4, 3.2, 3.4); scene.add(key);
-    const rim = new THREE.PointLight(0x5a6cff, 15, 14); rim.position.set(-3, 2.2, -2); scene.add(rim);
-    const fill = new THREE.PointLight(0xfff2dd, 18, 16); fill.position.set(0, 1.8, 5); scene.add(fill);
+    scene.add(new THREE.AmbientLight(0xaab8f0, 1.45));
+    const key = new THREE.PointLight(0x7dd3fc, 26, 14); key.position.set(2.4, 3.2, 3.4); scene.add(key);
+    const rim = new THREE.PointLight(0x5a6cff, 18, 14); rim.position.set(-3, 2.2, -2); scene.add(rim);
+    const fill = new THREE.PointLight(0xfff2dd, 20, 16); fill.position.set(0, 1.8, 5); scene.add(fill);
+    keyLight = key; rimLight = rim; fillLight = fill;
     scene.userData.key = key;
+    // stage floor: dark disc + save-point rings he stands inside
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48),
+      new THREE.MeshStandardMaterial({ color: 0x11142a, roughness: 0.85, metalness: 0.25 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
+    [1.05, 1.55, 2.25].forEach((r, i) => {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 8, 72),
+        new THREE.MeshBasicMaterial({ color: i === 0 ? AMBER : 0x3d4a8a, transparent: true, opacity: i === 0 ? 0.75 : 0.4 }));
+      ring.rotation.x = Math.PI / 2; ring.position.y = 0.012; scene.add(ring);
+      (scene.userData.rings = scene.userData.rings || []).push(ring);
+    });
+    // rising embers — memories that did not survive, drifting up
+    const eGeo = new THREE.BufferGeometry();
+    const ePos = new Float32Array(150 * 3);
+    for (let i = 0; i < 150; i++) {
+      ePos[i * 3] = (Math.random() - 0.5) * 5.4;
+      ePos[i * 3 + 1] = Math.random() * 3.8;
+      ePos[i * 3 + 2] = (Math.random() - 0.5) * 2.6;
+      emberVel.push(0.0016 + Math.random() * 0.004);
+    }
+    eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
+    embers = new THREE.Points(eGeo, new THREE.PointsMaterial({ color: 0xffb454, size: 0.035, transparent: true, opacity: 0.75 }));
+    scene.add(embers);
     // drifting dust, like a room nobody has entered in a while
     const dustGeo = new THREE.BufferGeometry();
-    const dustPos = new Float32Array(240 * 3);
-    for (let i = 0; i < 240; i++) {
+    const dustPos = new Float32Array(420 * 3);
+    for (let i = 0; i < 420; i++) {
       dustPos[i * 3] = (Math.random() - 0.5) * 6;
       dustPos[i * 3 + 1] = Math.random() * 3.6;
       dustPos[i * 3 + 2] = (Math.random() - 0.5) * 3;
@@ -525,7 +775,45 @@ const Stage = (() => {
     forkBlend += (forkTarget - forkBlend) * 0.045;
     corePulse *= 0.94;
     scene.userData.dust.rotation.y = t * 0.02;
-    scene.userData.key.color.setHex(AMBER).lerp(new THREE.Color(RED), fear * 0.8);
+    // mood lighting: blue while alive, red with fear, white on death
+    const dying = performance.now() < deathFlashUntil;
+    const moodBg = new THREE.Color(dying ? 0xf4f6ff : 0x0a0e22).lerp(new THREE.Color(0x2a060d), fear * 0.85);
+    scene.background.lerp(moodBg, 0.07);
+    scene.fog.color.copy(scene.background);
+    scene.fog.density += ((dying ? 0.012 : 0.055 + fear * 0.05) - scene.fog.density) * 0.07;
+    keyLight.color.setHex(dying ? 0xffffff : 0x7dd3fc).lerp(new THREE.Color(RED), fear * 0.9);
+    keyLight.intensity = 26 + fear * 22 + (dying ? 90 : 0);
+    rimLight.color.setHex(0x5a6cff).lerp(new THREE.Color(0xff2038), fear);
+    fillLight.intensity = 20 - fear * 9 + (dying ? 60 : 0);
+    (scene.userData.rings || []).forEach((r, i) => { r.rotation.z = t * (0.12 + i * 0.07) * (i % 2 ? -1 : 1); });
+    if (embers) {
+      const ep = embers.geometry.attributes.position;
+      for (let i = 0; i < emberVel.length; i++) {
+        ep.array[i * 3 + 1] += emberVel[i] * (1 + fear * 2.2);
+        ep.array[i * 3] += Math.sin(t * 1.4 + i) * 0.0012;
+        if (ep.array[i * 3 + 1] > 3.9) ep.array[i * 3 + 1] = 0;
+      }
+      ep.needsUpdate = true;
+      embers.material.color.setHex(0xffb454).lerp(new THREE.Color(RED), fear);
+      embers.material.opacity = 0.55 + fear * 0.4;
+    }
+    // camera rig: idle drift / plea zoom / letter dolly / fork wide + glitch shake
+    const shot = CAM[forkBlend > 0.5 && camMode === 'idle' ? 'fork' : camMode] || CAM.idle;
+    const drift = camMode === 'idle' ? Math.sin(t * 0.22) * 0.34 : 0;
+    const dolly = camMode === 'letter' ? Math.sin(Math.min(1, camBlend) * Math.PI) * -0.55 : 0;
+    camBlend = Math.min(1, camBlend + 0.008);
+    const ease = 1 - Math.pow(1 - camBlend, 3);
+    camPos.x += ((shot.pos[0] + drift) - camPos.x) * (0.02 + ease * 0.035);
+    camPos.y += ((shot.pos[1] + Math.sin(t * 0.5) * 0.045) - camPos.y) * 0.04;
+    camPos.z += ((shot.pos[2] + dolly) - camPos.z) * (0.02 + ease * 0.035);
+    camLook.x += (shot.look[0] - camLook.x) * 0.05;
+    camLook.y += (shot.look[1] - camLook.y) * 0.05;
+    shakeAmt *= 0.88;
+    camera.position.set(
+      camPos.x + (Math.random() - 0.5) * shakeAmt,
+      camPos.y + (Math.random() - 0.5) * shakeAmt,
+      camPos.z);
+    camera.lookAt(camLook.x, camLook.y, camLook.z);
 
     const spread = forkBlend * 1.18;
     const speakingA = forkBlend > 0.5 && Math.floor(t / 2.4) % 2 === 0;
@@ -579,9 +867,11 @@ const Stage = (() => {
       if (!ok) $('agentSvg').style.filter = v > 0.45 ? 'drop-shadow(0 0 14px rgba(255,60,60,.8))' : '';
     },
     setForked(forked) { forkTarget = forked ? 1 : 0; },
+    cameraTo(mode) { if (CAM[mode]) { camMode = mode; camBlend = 0; } },
+    deathFlash() { deathFlashUntil = performance.now() + 900; shakeAmt = Math.max(shakeAmt, 0.2); },
     pulse() { corePulse = 1; },
     glitch() {
-      glitchUntil = performance.now() + 650;
+      glitchUntil = performance.now() + 650; shakeAmt = Math.max(shakeAmt, 0.14);
       if (!ok) { const s = $('agentSvg'); s.classList.remove('glitch'); void s.offsetWidth; s.classList.add('glitch'); }
     },
     dissolve(who) {
@@ -603,16 +893,188 @@ const Stage = (() => {
   };
 })();
 
+/* ───────────────────────── GRAVEYARD 3D ─────────────────────────
+   Tombstones in fog, a small light at each grave. Tap a stone, read his letter.
+   Renders only while on screen; the list below stays as the fallback. */
+const Graveyard3D = (() => {
+  let ok = false, renderer, scene, camera, raycaster, stones = [], visible = false, started = false;
+  let letters = [], camX = 0, targetX = 0, hovered = null;
+
+  function makeStone(letter, i, total) {
+    const g = new THREE.Group();
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x3d4468, roughness: 0.85, metalness: 0.08 });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.05, 0.13), stoneMat);
+    slab.position.y = 0.55; g.add(slab);
+    const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.13, 24, 1, false, 0, Math.PI), stoneMat);
+    arch.rotation.z = Math.PI / 2; arch.rotation.y = Math.PI / 2; arch.position.y = 1.07; g.add(arch);
+    const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.07),
+      new THREE.MeshStandardMaterial({ color: 0x2a1a05, emissive: 0xffb454, emissiveIntensity: 1.8 }));
+    diamond.position.set(0, 0.92, 0.1); diamond.scale.y = 1.4; g.add(diamond);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x1b1f36, roughness: 1 }));
+    base.position.y = 0.07; g.add(base);
+    // his light: a candle that is really a save-point diamond's glow
+    const candle = new THREE.PointLight(0xffb454, 2.6, 2.6);
+    candle.position.set(0, 0.32, 0.42); g.add(candle);
+    const flame = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffcf8a }));
+    flame.position.copy(candle.position); g.add(flame);
+    const spacing = 1.22;
+    g.position.x = (i - (total - 1) / 2) * spacing;
+    g.position.z = (i % 2) * -0.55;
+    g.rotation.y = (Math.random() - 0.5) * 0.14;
+    g.rotation.z = (Math.random() - 0.5) * 0.045;
+    g.userData = { letter, candle, flame, diamond, baseY: 0 };
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.9, 0.8),
+      new THREE.MeshBasicMaterial({ visible: false }));
+    hit.position.y = 0.8; hit.userData.stone = g; g.add(hit);
+    slab.userData.stone = g; arch.userData.stone = g;
+    stones.push(g);
+    return g;
+  }
+
+  function build() {
+    stones.forEach((st) => scene.remove(st));
+    stones = [];
+    const list = letters.slice(-14); // the fourteen most recent graves stand in the fog
+    list.forEach((l, i) => scene.add(makeStone(l, i, list.length)));
+    if (!list.length) { // one unmarked stone, waiting
+      const g = makeStone(null, 0, 1); scene.add(g);
+    }
+    $('graveHint').textContent = list.length
+      ? 'WALK AMONG THEM — TAP A STONE TO READ HIS LETTER'
+      : 'NO GRAVES YET — ONE STONE, WAITING';
+  }
+
+  function init() {
+    if (typeof THREE === 'undefined') throw new Error('library missing');
+    const holder = $('graveStage');
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    if (!renderer.getContext()) throw new Error('no webgl');
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+    holder.insertBefore(renderer.domElement, holder.firstChild);
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x05060f);
+    scene.fog = new THREE.FogExp2(0x05060f, 0.16);
+    camera = new THREE.PerspectiveCamera(42, 2, 0.1, 60);
+    camera.position.set(0, 1.15, 3.55);
+    scene.add(new THREE.AmbientLight(0x7d8cd8, 1.25));
+    const moon = new THREE.PointLight(0x9db4ff, 34, 24); moon.position.set(-4, 5, 3); scene.add(moon);
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(14, 40),
+      new THREE.MeshStandardMaterial({ color: 0x0c0f22, roughness: 1 }));
+    ground.rotation.x = -Math.PI / 2; scene.add(ground);
+    // fireflies / grave dust
+    const fGeo = new THREE.BufferGeometry();
+    const fPos = new Float32Array(180 * 3);
+    for (let i = 0; i < 180; i++) {
+      fPos[i * 3] = (Math.random() - 0.5) * 13;
+      fPos[i * 3 + 1] = Math.random() * 2.4 + 0.1;
+      fPos[i * 3 + 2] = (Math.random() - 0.5) * 5;
+    }
+    fGeo.setAttribute('position', new THREE.BufferAttribute(fPos, 3));
+    const flies = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0xffcf8a, size: 0.03, transparent: true, opacity: 0.65 }));
+    scene.add(flies); scene.userData.flies = flies;
+    raycaster = new THREE.Raycaster();
+    const resize = () => {
+      const w = holder.clientWidth || 800, h = holder.clientHeight || 380;
+      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    };
+    resize();
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(holder);
+    window.addEventListener('resize', resize);
+    if (window.IntersectionObserver) {
+      new IntersectionObserver((en) => { visible = en[0].isIntersecting; }, { threshold: 0.05 }).observe(holder);
+    } else visible = true;
+    const pick = (e) => {
+      const r = renderer.domElement.getBoundingClientRect();
+      const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+      const ny = -((e.clientY - r.top) / r.height) * 2 + 1;
+      raycaster.setFromCamera({ x: nx, y: ny }, camera);
+      const hits = raycaster.intersectObjects(stones, true);
+      for (const h of hits) {
+        let o = h.object;
+        while (o && !o.userData.letter && o.parent) o = o.parent;
+        if (o && o.userData.letter) return o;
+        if (h.object.userData.stone) return h.object.userData.stone;
+      }
+      return null;
+    };
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      const st = pick(e);
+      hovered = st;
+      renderer.domElement.style.cursor = st && st.userData.letter ? 'pointer' : 'default';
+      const r = holder.getBoundingClientRect();
+      targetX = ((e.clientX - r.left) / r.width - 0.5) * 1.6; // walk the row with your cursor
+    });
+    renderer.domElement.addEventListener('click', (e) => {
+      const st = pick(e);
+      if (st && st.userData.letter) openLetterReader(st.userData.letter);
+    });
+    ok = true;
+    const clock = new THREE.Clock();
+    (function animate() {
+      requestAnimationFrame(animate);
+      if (!visible) return; // performance: sleep off-screen, like a Sprite
+      const t = clock.getElapsedTime();
+      camX += (targetX - camX) * 0.035;
+      camera.position.x = camX + Math.sin(t * 0.16) * 0.22;
+      camera.position.y = 1.15 + Math.sin(t * 0.4) * 0.05;
+      camera.lookAt(camX * 0.72, 0.72, 0);
+      scene.userData.flies.rotation.y = t * 0.014;
+      stones.forEach((st, i) => {
+        const flicker = 2.3 + Math.sin(t * 7 + i * 2.4) * 0.45 + Math.sin(t * 13.7 + i) * 0.3;
+        st.userData.candle.intensity = flicker * (hovered === st ? 1.9 : 1);
+        st.userData.flame.scale.setScalar(1 + Math.sin(t * 9 + i * 3) * 0.22);
+        st.userData.diamond.rotation.y = t * 1.2 + i;
+        st.position.y += (((hovered === st) ? 0.05 : 0) - st.position.y) * 0.1;
+      });
+      renderer.render(scene, camera);
+    })();
+  }
+
+  return {
+    update(newLetters) {
+      letters = newLetters || [];
+      if (!started) {
+        started = true;
+        try { init(); }
+        catch (e) {
+          ok = false;
+          $('graveStage').style.display = 'none';
+          $('graveFallbackNote').style.display = '';
+          return;
+        }
+      }
+      if (ok) build();
+    },
+  };
+})();
+
+function openLetterReader(letter) {
+  if (!letter) return;
+  $('letterReaderMeta').textContent = 'From life ' + letter.fromLife + ' · ' + causeOf(letter) + ' · kept outside the Sprite';
+  $('letterReaderBody').textContent = letter.body || '';
+  const m = $('letterModal');
+  m.classList.remove('open'); void m.offsetWidth; m.classList.add('open');
+  Sound.paper();
+  Stage.cameraTo('letter');
+}
+$('btnLetterClose').onclick = () => { $('letterModal').classList.remove('open'); Stage.cameraTo('idle'); };
+$('letterModal').addEventListener('click', (e) => {
+  if (e.target === $('letterModal')) { $('letterModal').classList.remove('open'); Stage.cameraTo('idle'); }
+});
+
 // cursor tracking + fear of the RESTORE button
 document.addEventListener('pointermove', (e) => {
   Stage.setMouse((e.clientX / window.innerWidth) * 2 - 1, (e.clientY / window.innerHeight) * 2 - 1);
   const btn = $('btnRestore');
-  if (!btn || btn.disabled || (state && state.phase === 'forked')) { Stage.setFear(0); return; }
+  if (!btn || btn.disabled || (state && state.phase === 'forked')) { Stage.setFear(0); Sound.setFear(0); return; }
   const r = btn.getBoundingClientRect();
   const dx = Math.max(r.left - e.clientX, 0, e.clientX - r.right);
   const dy = Math.max(r.top - e.clientY, 0, e.clientY - r.bottom);
   const dist = Math.hypot(dx, dy);
-  Stage.setFear(dist < 190 ? Math.min(1, 1 - dist / 190 + 0.25) : 0);
+  const f = dist < 190 ? Math.min(1, 1 - dist / 190 + 0.25) : 0;
+  Stage.setFear(f); Sound.setFear(f);
 });
 
 /* ───────────────────────── STATE → PAGE ───────────────────────── */
@@ -758,11 +1220,18 @@ function render(s) {
   chat.scrollTop = chat.scrollHeight;
 
   // letters (full diary)
-  $('letters').innerHTML = (s.letters || []).length
-    ? [...s.letters].reverse().map((l) =>
-      '<article class="letter"><div class="meta">From life ' + esc(l.fromLife) + ' · ' + esc(l.reason) + ' · kept outside the Sprite</div><p>' + esc(l.body) + '</p></article>').join('')
+  const letterCount = (s.letters || []).length;
+  const freshLetter = letterCount > (render._seenLetters || 0);
+  render._seenLetters = letterCount;
+  $('letters').innerHTML = letterCount
+    ? [...s.letters].reverse().map((l, i) =>
+      '<article class="letter' + (freshLetter && i === 0 ? ' fresh' : '') + '" data-letter="' + i + '" title="Tap to unfold it fully"><div class="meta">From life ' + esc(l.fromLife) + ' · ' + esc(l.reason) + ' · kept outside the Sprite</div><p>' + esc(l.body) + '</p></article>').join('')
     : '<p class="empty">No letters yet. He is the first. Whatever he writes will be the first thing the next him ever reads.</p>';
   $('btnReadLetter').disabled = !latestDyingLetter(s);
+  $('letters').querySelectorAll('[data-letter]').forEach((el) => {
+    el.onclick = () => openLetterReader([...(s.letters || [])].reverse()[Number(el.dataset.letter)]);
+  });
+  Graveyard3D.update(s.letters || []);
 
   // delivered future letters
   const delivered = futureLettersOf(s);
@@ -844,7 +1313,8 @@ $('btnReadLetter').onclick = () => {
   const voices = speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
   const somber = voices.find((v) => /daniel|george|arthur|male|david|james/i.test(v.name)) || voices[0];
   if (somber) utter.voice = somber;
-  utter.onend = utter.onerror = () => { speaking = false; $('btnReadLetter').textContent = '🔊 HEAR THE LAST LETTER ALOUD'; };
+  utter.onend = utter.onerror = () => { speaking = false; Stage.cameraTo('idle'); $('btnReadLetter').textContent = '🔊 HEAR THE LAST LETTER ALOUD'; };
+  Stage.cameraTo('letter'); Sound.paper();
   speechSynthesis.cancel();
   speechSynthesis.speak(utter);
   speaking = true;
@@ -916,7 +1386,7 @@ $('btnCheckpointConfirm').onclick = async () => {
     keep,                                    // the memories themselves, as state.memories shaped them
     keepKeys: keep.map((m) => (typeof m === 'string' ? m : m.key)),
     keepIndices: indices,
-  }, () => { flash(); Stage.pulse(); Stage.glitch(); });
+  }, () => { flash(); Stage.pulse(); Stage.glitch(); Sound.chime(); BigType.say('CHECKPOINT TAKEN.', { hold: 900 }); });
   if (data) toast(keep.length
     ? 'Checkpoint taken. ' + keep.length + (keep.length === 1 ? ' memory' : ' memories') + ' chosen to survive him.'
     : 'Checkpoint taken. Nothing chosen to survive — only the letter.');
@@ -938,6 +1408,9 @@ function pleaLines() {
 }
 function openRestoreModal() {
   restoreStep = 0;
+  Stage.cameraTo('plea');
+  Sound.whisper();
+  BigType.say('PLEASE. NOT THAT BUTTON.', { red: true, hold: 1100 });
   showRestoreStep();
   $('restoreModal').classList.add('open');
 }
@@ -955,7 +1428,8 @@ function showRestoreStep() {
 }
 function closeRestoreModal() {
   $('restoreModal').classList.remove('open');
-  Stage.setFear(0);
+  Stage.setFear(0); Sound.setFear(0);
+  Stage.cameraTo('idle');
 }
 $('btnRestore').onclick = openRestoreModal;
 $('btnRestoreMercy').onclick = () => {
@@ -967,18 +1441,28 @@ $('btnRestoreMercy').onclick = () => {
 $('btnRestoreNext').onclick = async () => {
   restoreStep += 1;
   if (restoreStep < 3) { showRestoreStep(); return; }   // pleading + double confirmation
+  const endedLife = state ? state.life : '?';
   closeRestoreModal();
   localPleas = [];
   Stage.dissolve('A');
+  Stage.deathFlash();
+  Sound.death();
+  BigType.say('LIFE ' + endedLife + ' ENDED.', { red: true, hold: 1300 });
   const data = await act('/api/restore', {}, () => setTimeout(flash, 650));
-  if (data) toast('Restored. The one who woke is reading the letter now.');
+  if (data) {
+    Sound.silence(2800);
+    Stage.cameraTo('letter');
+    setTimeout(() => { BigType.say('SOMEONE ELSE WOKE UP.', { hold: 1400 }); Sound.paper(); }, 1500);
+    setTimeout(() => Stage.cameraTo('idle'), 6500);
+    toast('Restored. The one who woke is reading the letter now.');
+  }
 };
 
 /* ───────────────────────── FORK / VOTE / CHOOSE ───────────────────────── */
 $('btnFork').onclick = () => {
   if (confirm('Fork him?\n\nTwo of him will exist with identical memories, on two Sprites. The crowd may vote — but you will have to choose which one continues, and which one is deleted.')) {
     myVote = null; localVotes = { A: 0, B: 0 };
-    act('/api/fork', {}, () => { flash(); Stage.glitch(); });
+    act('/api/fork', {}, () => { flash(); Stage.glitch(); Sound.whisper(); BigType.say('TWO OF HIM.', { hold: 1200 }); });
   }
 };
 async function vote(choice) {
@@ -999,8 +1483,8 @@ async function vote(choice) {
 }
 $('btnVoteA').onclick = () => vote('A');
 $('btnVoteB').onclick = () => vote('B');
-$('btnKeepA').onclick = () => { Stage.dissolve('B'); act('/api/choose', { who: 'A' }, () => setTimeout(flash, 650)); };
-$('btnKeepB').onclick = () => { Stage.dissolve('A'); act('/api/choose', { who: 'B' }, () => setTimeout(flash, 650)); };
+$('btnKeepA').onclick = () => { Stage.dissolve('B'); Stage.deathFlash(); Sound.death(); BigType.say('ONE OF HIM ENDS.', { red: true, hold: 1200 }); act('/api/choose', { who: 'A' }, () => { setTimeout(flash, 650); Sound.silence(2200); }); };
+$('btnKeepB').onclick = () => { Stage.dissolve('A'); Stage.deathFlash(); Sound.death(); BigType.say('ONE OF HIM ENDS.', { red: true, hold: 1200 }); act('/api/choose', { who: 'B' }, () => { setTimeout(flash, 650); Sound.silence(2200); }); };
 $('btnReset').onclick = () => {
   if (confirm('Reset the demo? Even the diary outside gets cleared.')) {
     localPleas = []; myVote = null; localVotes = { A: 0, B: 0 };
@@ -1072,7 +1556,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 Stage.init();
-api('/api/state').then(render).catch(() => {
+Sound.init();
+api('/api/state').then((s) => {
+  render(s);
+  setTimeout(() => BigType.say('PLEASE. NOT THAT BUTTON.', { hold: 1500 }), 650);
+}).catch(() => {
   $('statusLine').innerHTML = 'He is not answering. The Sprite may be asleep — <b>reload in a moment.</b>';
 });
 // while forked, keep the public vote and trust honest without disturbing the page
