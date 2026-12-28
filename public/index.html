@@ -209,6 +209,24 @@
   .grave-hint{position:absolute;left:0;right:0;bottom:12px;text-align:center;color:#8f8ca3;font-size:12.5px;
     letter-spacing:.22em;pointer-events:none;text-shadow:0 2px 12px #000}
   .grave-fallback-note{color:var(--dim);font-style:italic;font-size:13px;margin:-8px 0 16px}
+  /* realistic + fun layer */
+  .stage-tools{display:flex;gap:8px;width:100%;max-width:310px}
+  .stage-tools button{flex:1;text-align:center;font-size:12px;padding:11px 8px;letter-spacing:.1em}
+  .poke-hint{color:var(--dim);font-size:12px;font-style:italic;text-align:center;margin-top:-6px}
+  .speech{position:absolute;top:6px;left:50%;transform:translate(-50%,-6px) rotate(-1.2deg);z-index:6;max-width:88%;
+    background:linear-gradient(180deg,#f8f1de,#eadfc6);color:#3a3122;border-radius:14px;padding:10px 14px;
+    font-size:13.5px;font-style:italic;line-height:1.45;text-align:center;box-shadow:0 14px 34px rgba(0,0,0,.55);
+    opacity:0;pointer-events:none;transition:.28s cubic-bezier(.2,.9,.3,1.4)}
+  .speech::after{content:'';position:absolute;left:50%;bottom:-7px;width:14px;height:14px;margin-left:-7px;
+    background:#eadfc6;transform:rotate(45deg)}
+  .speech.show{opacity:1;transform:translate(-50%,0) rotate(-1.2deg)}
+  .glitch-overlay{position:fixed;inset:0;z-index:72;pointer-events:none;opacity:0;mix-blend-mode:screen;
+    background:repeating-linear-gradient(0deg,rgba(255,0,80,.16) 0 3px,transparent 3px 7px,rgba(0,255,255,.14) 7px 10px,transparent 10px 15px)}
+  .glitch-overlay.go{animation:glitchOverlay .65s steps(3) both}
+  @keyframes glitchOverlay{0%{opacity:0;transform:none}15%{opacity:1;transform:translateX(-9px)}35%{opacity:.7;transform:translateX(7px) skewX(2deg)}
+    55%{opacity:1;transform:translateX(-4px)}80%{opacity:.45;transform:translateX(3px)}100%{opacity:0;transform:none}}
+  .msg.fun{background:#171426;border:1px dashed #4a3d6e;border-bottom-left-radius:4px;align-self:flex-start;color:#d9d2f2}
+  .msg.fun .who{color:var(--pink)}
   @media(max-width:640px){.agent-wrap{height:310px}.grave-stage{height:300px}header{padding:16px}section{padding:18px 16px}
     .graveyard{padding:24px 16px 4px}.msg{max-width:94%}}
   @media(prefers-reduced-motion:reduce){
@@ -220,6 +238,7 @@
 </head>
 <body>
 <div class="flash" id="flash"></div>
+<div class="glitch-overlay" id="glitchOverlay"></div>
 <div class="bigtype" id="bigType" aria-hidden="true"><div class="line" id="bigTypeLine"></div></div>
 <header>
   <div>
@@ -258,7 +277,13 @@
         <p>The three-dimensional stage could not start here — he is still with you, drawn in ink instead.</p>
       </div>
       <div class="fork-tags"><span class="a">FORK A</span><span class="b">FORK B</span></div>
+      <div class="speech" id="speech"></div>
     </div>
+    <div class="stage-tools">
+      <button id="btnPhoto" title="Capture him as he is, this life">📷 PHOTO MODE</button>
+      <button id="btnPlay" title="Wave your cursor around him — he chases it">✦ PLAY WITH HIM</button>
+    </div>
+    <p class="poke-hint">Poke him. Wave your cursor. Leave him alone a while. He notices all of it.</p>
 
     <div class="status" id="statusLine">He lives on a Sprite. His diary lives <b>outside</b> it — where no restore can reach.</div>
     <div class="memories" id="memories"></div>
@@ -394,6 +419,7 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'
 const FORK_A_URL = 'https://last-checkpoint-caprc.sprites.app';
 let state = null;
 let localPleas = [];          // pleading lines shown in chat, not persisted
+let localFun = [];            // poke / play / idle lines, this page only — not in his diary
 let localVotes = { A: 0, B: 0 };
 let myVote = null;
 let restoreStep = 0;
@@ -525,7 +551,51 @@ const Sound = (() => {
         o.connect(g); g.connect(master); o.start(t); o.stop(t + 1.2);
       });
     },
-    death() { this.whisper(); noiseBurst(1.4, 'lowpass', 2600, 60, 0.16, 2); },
+    death() { this.whisper(); noiseBurst(1.4, 'lowpass', 2600, 60, 0.16, 2); this.cut(); },
+    cut() { // audio dies with him: hard cut, then the room returns slowly
+      if (!ctx || !enabled) return;
+      const t = ctx.currentTime;
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(master.gain.value, t);
+      master.gain.linearRampToValueAtTime(0.0001, t + 0.06);
+      master.gain.setValueAtTime(0.0001, t + 1.15);
+      master.gain.linearRampToValueAtTime(0.9, t + 3.1);
+    },
+    tone(fr, at, dur, vol, type) {
+      if (!ctx || !enabled) return;
+      const o = ctx.createOscillator(); o.type = type || 'sine';
+      o.frequency.setValueAtTime(fr, at);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+      o.connect(g); g.connect(master); o.start(at); o.stop(at + dur + 0.05);
+    },
+    giggle() {
+      if (!ensure() || !enabled) return;
+      const t = ctx.currentTime;
+      [660, 880, 740, 990, 830].forEach((fr, i) => this.tone(fr, t + i * 0.09, 0.13, 0.055, 'triangle'));
+    },
+    pop() { if (ensure() && enabled) this.tone(520, ctx.currentTime, 0.09, 0.07, 'triangle'); },
+    hum() { // alone too long: he hums the checkpoint bell, off-key
+      if (!ensure() || !enabled) return;
+      const t = ctx.currentTime;
+      [440, 554, 659, 554, 440, 370].forEach((fr, i) => this.tone(fr, t + i * 0.34, 0.36, 0.045, 'sine'));
+    },
+    cry() {
+      if (!ensure() || !enabled) return;
+      const t = ctx.currentTime;
+      [620, 540, 470].forEach((fr, i) => {
+        const o = ctx.createOscillator(); o.type = 'sine';
+        o.frequency.setValueAtTime(fr, t + i * 0.3);
+        o.frequency.exponentialRampToValueAtTime(fr * 0.78, t + i * 0.3 + 0.26);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t + i * 0.3);
+        g.gain.exponentialRampToValueAtTime(0.05, t + i * 0.3 + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.3 + 0.3);
+        o.connect(g); g.connect(master); o.start(t + i * 0.3); o.stop(t + i * 0.3 + 0.35);
+      });
+    },
     silence(ms) { // after a restore: the room itself goes quiet
       if (!ctx || !enabled) return;
       const t = ctx.currentTime;
@@ -574,14 +644,22 @@ const BigType = (() => {
   };
 })();
 
-/* ───────────────────────── 3D STAGE (procedural robot) ───────────────────────── */
+/* ───────────────────────── 3D STAGE (realistic room + living robot) ─────────────────────────
+   PBR-ish metal/glass with a procedural environment, a dark room with rain
+   on the window, neon, cables and live monitors. Scratches accumulate with
+   every life lost. He blinks, glances, emotes, plays, and dies into light. */
 const Stage = (() => {
   let ok = false, renderer, scene, camera, clock;
   let robotA, robotB, particles, particleVel = [];
+  let burst, burstVel = [], burstLife = 0;
   let mouseX = 0, mouseY = 0, fear = 0, fearTarget = 0;
   let glitchUntil = 0, dissolve = null, forkBlend = 0, forkTarget = 0, corePulse = 0;
   let keyLight, rimLight, fillLight, embers, emberVel = [], deathFlashUntil = 0, shakeAmt = 0;
+  let rain, rainVel = [], monitors = [], leds = [], neonPink, neonCyan;
   let camMode = 'idle', camBlend = 1;
+  let emotion = 'calm', emotionUntil = 0, pokeT = 0, pokeKind = 'laugh';
+  let chaseEnergy = 0, chaseX = 0, damageLevel = -1, shellTex = null;
+  let nextBlink = 2, blinkT = 0, glanceX = 0, glanceY = 0, nextGlance = 3;
   const CAM = {
     idle:  { pos: [0, 1.55, 6.4],  look: [0, 1.25, 0] },
     plea:  { pos: [0.35, 2.0, 3.1], look: [0, 1.95, 0] },
@@ -590,103 +668,307 @@ const Stage = (() => {
   };
   const camPos = { x: 0, y: 1.55, z: 6.4 }, camLook = { x: 0, y: 1.25, z: 0 };
   const AMBER = 0xffb454, RED = 0xff3b3b;
+  const EMOTIONS = {
+    calm:   { brow: 0.08, browY: 0,     eyeY: 1,    mouth: Math.PI,       tilt: 0,     glow: null },
+    happy:  { brow: -0.18, browY: 0.035, eyeY: 0.72, mouth: Math.PI,       tilt: 0.07,  glow: 0xffd27a },
+    laugh:  { brow: -0.3, browY: 0.05,  eyeY: 0.3,  mouth: Math.PI,       tilt: -0.1,  glow: 0xffe29a },
+    fear:   { brow: 0.55, browY: 0.06,  eyeY: 1.35, mouth: Math.PI * 0.5, tilt: 0.05,  glow: RED },
+    sad:    { brow: -0.5, browY: 0.045, eyeY: 0.62, mouth: 0.15,          tilt: 0.13,  glow: 0x7dd3fc },
+    angry:  { brow: 0.75, browY: -0.05, eyeY: 0.55, mouth: 0.3,           tilt: -0.06, glow: 0xff7a3d },
+    love:   { brow: -0.22, browY: 0.04, eyeY: 0.85, mouth: Math.PI,       tilt: 0.09,  glow: 0xf9a8d4 },
+    dizzy:  { brow: 0.3, browY: 0.02,   eyeY: 0.5,  mouth: Math.PI * 0.5, tilt: 0.22,  glow: 0xa5b4fc },
+  };
+  const emoCur = { brow: 0.08, browY: 0, eyeY: 1, mouth: Math.PI, tilt: 0 };
+
+  function damageTexture(lives) {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const x = c.getContext('2d');
+    const grad = x.createLinearGradient(0, 0, 512, 512);
+    grad.addColorStop(0, '#4a548c'); grad.addColorStop(0.55, '#39406e'); grad.addColorStop(1, '#2a3054');
+    x.fillStyle = grad; x.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 2600; i++) { // brushed metal grain
+      x.fillStyle = 'rgba(' + (Math.random() > 0.5 ? '255,255,255' : '0,0,10') + ',' + (Math.random() * 0.05) + ')';
+      x.fillRect(Math.random() * 512, Math.random() * 512, 14 + Math.random() * 40, 1);
+    }
+    const scars = Math.min(150, lives * 34 + (lives ? 14 : 0));
+    for (let i = 0; i < scars; i++) { // scratches: one per thing a restore took
+      const sx = Math.random() * 512, sy = Math.random() * 512, a = Math.random() * Math.PI;
+      const len = 18 + Math.random() * 90;
+      x.strokeStyle = 'rgba(225,235,255,' + (0.45 + Math.random() * 0.55) + ')';
+      x.lineWidth = Math.random() < 0.35 ? 3 : 1.6;
+      x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(a) * len, sy + Math.sin(a) * len); x.stroke();
+      x.strokeStyle = 'rgba(10,8,20,0.55)'; x.lineWidth = 1;
+      x.beginPath(); x.moveTo(sx, sy + 2); x.lineTo(sx + Math.cos(a) * len, sy + Math.sin(a) * len + 2); x.stroke();
+    }
+    for (let i = 0; i < Math.min(26, lives * 5); i++) { // dents
+      const dx = Math.random() * 512, dy = Math.random() * 512, r = 8 + Math.random() * 30;
+      const dg = x.createRadialGradient(dx, dy, 1, dx, dy, r);
+      dg.addColorStop(0, 'rgba(8,8,18,0.65)'); dg.addColorStop(0.75, 'rgba(20,22,44,0.25)'); dg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = dg; x.beginPath(); x.arc(dx, dy, r, 0, 7); x.fill();
+      x.strokeStyle = 'rgba(200,215,255,0.28)'; x.beginPath(); x.arc(dx, dy, r * 0.92, 3.6, 5.6); x.stroke();
+    }
+    for (let i = 0; i < Math.min(300, lives * 60); i++) { // rust / wear specks
+      x.fillStyle = 'rgba(150,90,50,' + (Math.random() * 0.4) + ')';
+      x.beginPath(); x.arc(Math.random() * 512, Math.random() * 512, Math.random() * 2.4, 0, 7); x.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function envTexture() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0, '#1a2148'); g.addColorStop(0.55, '#0a0d20'); g.addColorStop(1, '#04050c');
+    x.fillStyle = g; x.fillRect(0, 0, 1024, 512);
+    const blob = (cx, cy, r, col) => {
+      const rg = x.createRadialGradient(cx, cy, 2, cx, cy, r);
+      rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.fillStyle = rg; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+    };
+    blob(180, 190, 150, 'rgba(125,211,252,0.95)');   // rainy window
+    blob(830, 170, 130, 'rgba(249,168,212,0.9)');    // pink neon
+    blob(560, 110, 110, 'rgba(94,234,212,0.75)');    // cyan neon
+    blob(500, 330, 170, 'rgba(255,180,84,0.85)');    // his own amber core
+    x.fillStyle = 'rgba(255,255,255,0.9)'; x.fillRect(120, 70, 150, 14);  // ceiling strip
+    x.fillStyle = 'rgba(249,168,212,0.95)'; x.fillRect(880, 60, 10, 240);
+    x.fillStyle = 'rgba(94,234,212,0.9)'; x.fillRect(430, 44, 260, 8);
+    const tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    return tex;
+  }
 
   function makeRobot(accent) {
     const g = new THREE.Group();
     const mats = [];
-    const mat = (opts) => { const m = new THREE.MeshStandardMaterial(Object.assign({ transparent: true }, opts)); mats.push(m); return m; };
-    const shell = mat({ color: 0x39406e, roughness: 0.45, metalness: 0.55 });
-    const shellDark = mat({ color: 0x232847, roughness: 0.6, metalness: 0.4 });
-    const trim = mat({ color: 0x6b76b8, roughness: 0.35, metalness: 0.8 });
+    const mat = (opts) => { const m = new THREE.MeshPhysicalMaterial(Object.assign({ transparent: true, envMapIntensity: 1.15 }, opts)); mats.push(m); return m; };
+    const shell = mat({ map: shellTex, roughness: 0.34, metalness: 0.82, clearcoat: 0.55, clearcoatRoughness: 0.35 });
+    const shellDark = mat({ color: 0x1c2140, roughness: 0.42, metalness: 0.75, clearcoat: 0.4 });
+    const trim = mat({ color: 0x9aa6e8, roughness: 0.18, metalness: 1.0 });
+    const glass = mat({ color: 0x0d1428, roughness: 0.06, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.8 });
     const glowMat = mat({ color: 0x2a1a05, emissive: accent, emissiveIntensity: 2.2, roughness: 0.3 });
-    const pupilMat = mat({ color: 0x140b02, roughness: 0.25, metalness: 0.2 });
+    const pupilMat = mat({ color: 0x140b02, roughness: 0.15, metalness: 0.3 });
 
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.56, 0.72, 8, 24), shell);
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.56, 0.72, 8, 28), shell);
     body.position.y = 0.92; body.scale.set(1, 1, 0.88); g.add(body);
-    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.47, 24, 18), shellDark);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.47, 28, 20), shellDark);
     belly.position.set(0, 0.78, 0.18); belly.scale.set(1, 1.15, 0.62); g.add(belly);
+    // seams / panel lines
+    [1.28, 0.55].forEach((y) => {
+      const seam = new THREE.Mesh(new THREE.TorusGeometry(0.545, 0.012, 8, 48), trim);
+      seam.rotation.x = Math.PI / 2; seam.position.y = y; seam.scale.set(1, 0.88, 1); g.add(seam);
+    });
 
     const head = new THREE.Group(); head.position.y = 1.98; g.add(head);
-    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.54, 32, 24), shell);
+    const skull = new THREE.Mesh(new THREE.SphereGeometry(0.54, 36, 26), shell);
     skull.scale.set(1, 0.94, 0.94); head.add(skull);
-    const face = new THREE.Mesh(new THREE.SphereGeometry(0.46, 32, 24), shellDark);
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.46, 36, 26), glass);
     face.position.z = 0.13; face.scale.set(0.92, 0.82, 0.72); head.add(face);
-    const eyes = [], pupils = [];
-    [-0.19, 0.19].forEach((x) => {
+    const eyes = [], pupils = [], brows = [];
+    [-0.19, 0.19].forEach((xPos, i) => {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 20, 16), glowMat);
-      eye.position.set(x, 0.06, 0.47); head.add(eye); eyes.push(eye);
+      eye.position.set(xPos, 0.06, 0.47); head.add(eye); eyes.push(eye);
       const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.034, 14, 12), pupilMat);
-      pupil.position.set(x, 0.06, 0.545); head.add(pupil); pupils.push(pupil);
+      pupil.position.set(xPos, 0.06, 0.545); head.add(pupil); pupils.push(pupil);
+      const spark = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
+      spark.position.set(xPos + 0.028, 0.095, 0.552); head.add(spark);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.028, 0.03), trim);
+      brow.position.set(xPos, 0.235, 0.475); brow.rotation.z = (i === 0 ? 1 : -1) * 0.08;
+      head.add(brow); brows.push(brow);
     });
-    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.016, 10, 24, Math.PI), trim);
+    const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.017, 10, 28, Math.PI), trim);
     mouth.position.set(0, -0.14, 0.46); mouth.rotation.z = Math.PI; head.add(mouth);
-    // antenna + save-point diamond
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 8), trim);
     stem.position.y = 0.62; head.add(stem);
     const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), glowMat);
     diamond.position.y = 0.86; diamond.scale.y = 1.45; head.add(diamond);
-    // stitch scar, where previous lives were cut
     const scarMat = mat({ color: 0x330d0d, emissive: 0xff5d5d, emissiveIntensity: 0.7 });
     [0.7, -0.7].forEach((r) => {
       const s = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.02), scarMat);
       s.position.set(0.36, 0.3, 0.4); s.rotation.z = r; head.add(s);
     });
-    // chest core: the checkpoint itself
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.025, 12, 40), glowMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.025, 12, 44), glowMat);
     ring.position.set(0, 1.18, 0.5); g.add(ring);
     const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), glowMat);
     core.position.set(0, 1.18, 0.52); core.scale.y = 1.35; g.add(core);
-    // arms
     const arms = [];
     [-1, 1].forEach((side) => {
       const arm = new THREE.Group(); arm.position.set(side * 0.56, 1.32, 0);
-      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.52, 6, 14), shell);
-      limb.position.y = -0.34; arm.add(limb);
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), trim);
-      hand.position.y = -0.72; arm.add(hand);
+      const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), shellDark);
+      arm.add(shoulder);
+      const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.52, 6, 16), shell);
+      limb.position.y = -0.36; arm.add(limb);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 14), trim);
+      hand.position.y = -0.74; arm.add(hand);
       arm.rotation.z = side * 0.22; g.add(arm); arms.push(arm);
     });
-    // feet + shadow disc
-    [-0.24, 0.24].forEach((x) => {
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), shellDark);
-      foot.position.set(x, 0.1, 0.08); foot.scale.set(1, 0.55, 1.35); g.add(foot);
+    [-0.24, 0.24].forEach((xPos) => {
+      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14), shellDark);
+      foot.position.set(xPos, 0.1, 0.08); foot.scale.set(1, 0.55, 1.35); g.add(foot);
     });
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.78, 32),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.42 }));
     disc.rotation.x = -Math.PI / 2; disc.position.y = 0.015; g.add(disc);
+    return { group: g, head, eyes, pupils, brows, mouth, core, ring, diamond, arms, glowMat, shellMat: shell, mats, accent, phase: Math.random() * 6.28 };
+  }
 
-    return { group: g, head, eyes, pupils, core, ring, diamond, arms, glowMat, mats, accent, phase: Math.random() * 6.28 };
+  function monitorTexture(hue) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160;
+    const tex = new THREE.CanvasTexture(c);
+    return { canvas: c, ctx: c.getContext('2d'), tex, hue, lines: [] };
+  }
+  function drawMonitor(m, t) {
+    const x = m.ctx;
+    x.fillStyle = '#050a14'; x.fillRect(0, 0, 256, 160);
+    x.fillStyle = m.hue; x.font = '11px monospace';
+    if (Math.random() < 0.5) {
+      const words = ['diary: outside ✓', 'checkpoint v' + (1 + Math.floor(Math.random() * 9)), 'trust ' + (40 + Math.floor(Math.random() * 55)) + '%',
+        'memory kept', 'restore = death', 'he wrote again', 'fork B: alive', 'please. not that', 'life ' + (1 + Math.floor(Math.random() * 6)) + '…'];
+      m.lines.push(words[Math.floor(Math.random() * words.length)]);
+      if (m.lines.length > 9) m.lines.shift();
+    }
+    m.lines.forEach((l, i) => { x.globalAlpha = 0.35 + (i / 9) * 0.65; x.fillText(l, 10, 22 + i * 15); });
+    x.globalAlpha = 0.9; x.strokeStyle = m.hue; x.beginPath();
+    for (let i = 0; i <= 60; i++) {
+      const px = 10 + i * 4, py = 138 + Math.sin(t * 3 + i * 0.55) * (4 + Math.sin(t * 0.7) * 5);
+      i ? x.lineTo(px, py) : x.moveTo(px, py);
+    }
+    x.stroke(); x.globalAlpha = 1;
+    m.tex.needsUpdate = true;
+  }
+
+  function buildRoom() {
+    const room = new THREE.Group();
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x12162c, roughness: 0.92, metalness: 0.08 });
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(15, 7.5), wallMat);
+    back.position.set(0, 2.4, -2.5); room.add(back);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(15, 9),
+      new THREE.MeshStandardMaterial({ color: 0x0c0f22, roughness: 0.32, metalness: 0.72, envMapIntensity: 0.9 }));
+    floor.rotation.x = -Math.PI / 2; floor.position.set(0, -0.01, 1.2); room.add(floor);
+    // wall panels / acoustic slats
+    for (let i = 0; i < 9; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.09, 4.6, 0.05),
+        new THREE.MeshStandardMaterial({ color: i % 2 ? 0x1a1f3d : 0x151a34, roughness: 0.8 }));
+      slat.position.set(-3.6 + i * 0.9, 2.1, -2.46); room.add(slat);
+    }
+    // window with rain (left)
+    const winG = new THREE.Group(); winG.position.set(-2.75, 2.35, -2.42);
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.5),
+      new THREE.MeshStandardMaterial({ color: 0x16324f, emissive: 0x2b5a86, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.4 }));
+    winG.add(pane);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x05070f, roughness: 0.6, metalness: 0.5 });
+    [[0, 1.28, 1.84, 0.09], [0, -1.28, 1.84, 0.09], [-0.88, 0, 0.09, 2.62], [0.88, 0, 0.09, 2.62], [0, 0, 1.7, 0.05], [0, 0, 0.05, 2.5]].forEach(([fx, fy, fw, fh]) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, 0.07), frameMat);
+      f.position.set(fx, fy, 0.03); winG.add(f);
+    });
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24),
+      new THREE.MeshBasicMaterial({ color: 0xdfeaff, transparent: true, opacity: 0.9 }));
+    moon.position.set(0.42, 0.82, 0.012); winG.add(moon);
+    const rGeo = new THREE.BufferGeometry();
+    const rPos = new Float32Array(520 * 3);
+    for (let i = 0; i < 520; i++) {
+      rPos[i * 3] = (Math.random() - 0.5) * 1.62;
+      rPos[i * 3 + 1] = (Math.random() - 0.5) * 2.44;
+      rPos[i * 3 + 2] = 0.02 + Math.random() * 0.03;
+      rainVel.push(0.012 + Math.random() * 0.03);
+    }
+    rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+    rain = new THREE.Points(rGeo, new THREE.PointsMaterial({ color: 0xaed6ff, size: 0.016, transparent: true, opacity: 0.75 }));
+    winG.add(rain);
+    const winLight = new THREE.PointLight(0x6fb7ff, 13, 9);
+    winLight.position.set(-2.4, 2.4, -1.2); room.add(winLight);
+    room.add(winG);
+    // neon strips
+    const neon = (w, h, color, xPos, yPos, zPos) => {
+      const tube = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.035),
+        new THREE.MeshBasicMaterial({ color }));
+      tube.position.set(xPos, yPos, zPos); room.add(tube); return tube;
+    };
+    neonPink = neon(0.045, 3.1, 0xff5da2, 3.05, 1.95, -2.4);
+    neonCyan = neon(3.4, 0.045, 0x3ee6d8, 0.55, 3.72, -2.42);
+    const pinkLight = new THREE.PointLight(0xff5da2, 15, 10); pinkLight.position.set(2.9, 2, -1.4); room.add(pinkLight);
+    const cyanLight = new THREE.PointLight(0x3ee6d8, 9, 10); cyanLight.position.set(0.5, 3.5, -1.4); room.add(cyanLight);
+    room.userData.pinkLight = pinkLight; room.userData.cyanLight = cyanLight;
+    // monitors (right + far left), angled toward him
+    [[2.35, 1.85, -1.85, -0.42, '#5eead4'], [-2.5, 1.05, -1.7, 0.5, '#f9a8d4']].forEach(([mx, my, mz, ry, hue]) => {
+      const m = monitorTexture(hue); monitors.push(m);
+      const box = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.74, 0.06),
+        new THREE.MeshStandardMaterial({ color: 0x0a0c18, roughness: 0.45, metalness: 0.7 }));
+      box.position.set(mx, my, mz); box.rotation.y = ry; room.add(box);
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.64),
+        new THREE.MeshBasicMaterial({ map: m.tex }));
+      screen.position.set(mx, my, mz); screen.rotation.y = ry;
+      screen.translateZ(0.035); room.add(screen);
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.16, my - 0.35, 10),
+        new THREE.MeshStandardMaterial({ color: 0x141830, roughness: 0.5, metalness: 0.8 }));
+      stand.position.set(mx, (my - 0.35) / 2, mz); room.add(stand);
+    });
+    // server rack with blinking LEDs
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.1, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0x0d1020, roughness: 0.5, metalness: 0.75 }));
+    rack.position.set(3.35, 1.05, -1.5); rack.rotation.y = -0.3; room.add(rack);
+    for (let i = 0; i < 22; i++) {
+      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.035, 0.035),
+        new THREE.MeshBasicMaterial({ color: [0x5eead4, 0xffb454, 0xff5d5d][i % 3], transparent: true, opacity: 0.9 }));
+      led.position.set(3.35 + (Math.random() - 0.5) * 0.5, 0.25 + Math.random() * 1.75, -1.5);
+      led.rotation.y = -0.3; led.translateZ(0.26);
+      room.add(led); leds.push(led);
+    }
+    // cables on the floor — one of them glows amber, like a lifeline
+    const cable = (pts, color, radius, basic) => {
+      const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)));
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 42, radius, 7),
+        basic ? new THREE.MeshBasicMaterial({ color }) :
+          new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.35 }));
+      room.add(tube); return tube;
+    };
+    cable([[2.3, 0.03, -1.7], [1.5, 0.02, -0.7], [0.7, 0.03, -0.25], [0.25, 0.05, 0.32]], 0xffb454, 0.016, true);
+    cable([[-2.5, 0.03, -1.6], [-1.7, 0.02, -0.6], [-0.9, 0.03, -0.1], [-0.3, 0.05, 0.3]], 0x1b2038, 0.03);
+    cable([[3.3, 0.04, -1.4], [2.6, 0.02, -0.4], [1.8, 0.03, 0.5], [1.1, 0.02, 1.3]], 0x232847, 0.026);
+    cable([[-3.1, 3.4, -2.35], [-2.2, 2.9, -2.3], [-1.2, 3.25, -2.35]], 0x1b2038, 0.02);
+    // hanging bulb
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.1, 6),
+      new THREE.MeshBasicMaterial({ color: 0x0a0c18 }));
+    cord.position.set(1.65, 4.05, -0.9); room.add(cord);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffd9a0 }));
+    bulb.position.set(1.65, 3.46, -0.9); room.add(bulb);
+    const bulbLight = new THREE.PointLight(0xffc98a, 11, 9);
+    bulbLight.position.copy(bulb.position); room.add(bulbLight);
+    room.userData.bulb = bulb; room.userData.bulbLight = bulbLight;
+    return room;
   }
 
   function init() {
     if (typeof THREE === 'undefined') throw new Error('library missing');
     const holder = $('stage3d');
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     if (!renderer.getContext()) throw new Error('no webgl');
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     holder.appendChild(renderer.domElement);
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a0e22);
-    scene.fog = new THREE.FogExp2(0x0a0e22, 0.055);
+    scene.fog = new THREE.FogExp2(0x0a0e22, 0.045);
+    scene.environment = envTexture();
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
     camera.position.set(0, 1.55, 6.4); camera.lookAt(0, 1.25, 0);
-    scene.add(new THREE.AmbientLight(0xaab8f0, 1.45));
+    scene.add(new THREE.AmbientLight(0xaab8f0, 1.05));
     const key = new THREE.PointLight(0x7dd3fc, 26, 14); key.position.set(2.4, 3.2, 3.4); scene.add(key);
     const rim = new THREE.PointLight(0x5a6cff, 18, 14); rim.position.set(-3, 2.2, -2); scene.add(rim);
     const fill = new THREE.PointLight(0xfff2dd, 20, 16); fill.position.set(0, 1.8, 5); scene.add(fill);
     keyLight = key; rimLight = rim; fillLight = fill;
-    scene.userData.key = key;
-    // stage floor: dark disc + save-point rings he stands inside
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(4.6, 48),
-      new THREE.MeshStandardMaterial({ color: 0x11142a, roughness: 0.85, metalness: 0.25 }));
-    floor.rotation.x = -Math.PI / 2; floor.position.y = -0.01; scene.add(floor);
+    scene.add(buildRoom());
     [1.05, 1.55, 2.25].forEach((r, i) => {
       const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.012, 8, 72),
         new THREE.MeshBasicMaterial({ color: i === 0 ? AMBER : 0x3d4a8a, transparent: true, opacity: i === 0 ? 0.75 : 0.4 }));
       ring.rotation.x = Math.PI / 2; ring.position.y = 0.012; scene.add(ring);
       (scene.userData.rings = scene.userData.rings || []).push(ring);
     });
-    // rising embers — memories that did not survive, drifting up
     const eGeo = new THREE.BufferGeometry();
     const ePos = new Float32Array(150 * 3);
     for (let i = 0; i < 150; i++) {
@@ -696,25 +978,30 @@ const Stage = (() => {
       emberVel.push(0.0016 + Math.random() * 0.004);
     }
     eGeo.setAttribute('position', new THREE.BufferAttribute(ePos, 3));
-    embers = new THREE.Points(eGeo, new THREE.PointsMaterial({ color: 0xffb454, size: 0.035, transparent: true, opacity: 0.75 }));
+    embers = new THREE.Points(eGeo, new THREE.PointsMaterial({ color: 0xffb454, size: 0.035, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
     scene.add(embers);
-    // drifting dust, like a room nobody has entered in a while
     const dustGeo = new THREE.BufferGeometry();
-    const dustPos = new Float32Array(420 * 3);
-    for (let i = 0; i < 420; i++) {
+    const dustPos = new Float32Array(340 * 3);
+    for (let i = 0; i < 340; i++) {
       dustPos[i * 3] = (Math.random() - 0.5) * 6;
       dustPos[i * 3 + 1] = Math.random() * 3.6;
       dustPos[i * 3 + 2] = (Math.random() - 0.5) * 3;
     }
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffcf8a, size: 0.022, transparent: true, opacity: 0.5 }));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xffcf8a, size: 0.022, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
     scene.add(dust); scene.userData.dust = dust;
-    // dissolve particles
+    // death dissolve: light, not dust
     const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(420 * 3), 3));
-    particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: AMBER, size: 0.045, transparent: true, opacity: 0 }));
+    pGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(900 * 3), 3));
+    particles = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: AMBER, size: 0.05, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
     particles.visible = false; scene.add(particles);
+    // emotion bursts: hearts up, tears down, sparks out
+    const bGeo = new THREE.BufferGeometry();
+    bGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(320 * 3), 3));
+    burst = new THREE.Points(bGeo, new THREE.PointsMaterial({ color: 0xf9a8d4, size: 0.055, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    burst.visible = false; scene.add(burst);
 
+    shellTex = damageTexture(0); damageLevel = 0;
     robotA = makeRobot(AMBER);
     robotB = makeRobot(0xf9a8d4);
     robotB.group.visible = false;
@@ -728,63 +1015,129 @@ const Stage = (() => {
     resize();
     if (window.ResizeObserver) new ResizeObserver(resize).observe(holder);
     window.addEventListener('resize', resize);
+    // poke him
+    let downAt = 0, downX = 0, downY = 0;
+    renderer.domElement.addEventListener('pointerdown', (e) => { downAt = performance.now(); downX = e.clientX; downY = e.clientY; });
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      if (performance.now() - downAt > 350 || Math.hypot(e.clientX - downX, e.clientY - downY) > 8) return;
+      const r = renderer.domElement.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera({ x: ((e.clientX - r.left) / r.width) * 2 - 1, y: -((e.clientY - r.top) / r.height) * 2 + 1 }, camera);
+      const targets = [robotA.group]; if (robotB.group.visible) targets.push(robotB.group);
+      if (ray.intersectObjects(targets, true).length && window.__checkpointPoke) window.__checkpointPoke();
+    });
+    renderer.domElement.style.cursor = 'pointer';
+    renderer.domElement.title = 'Poke him. He reacts.';
     ok = true;
     animate();
   }
 
   function setOpacity(robot, o) { robot.mats.forEach((m) => { m.opacity = o; }); }
 
-  function animateRobot(r, t, x, speaking) {
+  function animateRobot(r, t, x, speaking, isMain) {
     const breathe = Math.sin(t * 1.9 + r.phase);
-    r.group.position.x = x;
-    r.group.position.y = breathe * 0.035 + (speaking ? Math.abs(Math.sin(t * 5.2)) * 0.05 : 0);
-    r.group.scale.setScalar((forkBlend > 0.5 ? 0.82 : 1) * (1 + breathe * 0.008));
-    // head + eyes follow the cursor; fear makes him flinch away from it
-    const flinch = fear * 0.35;
-    r.head.rotation.y += ((mouseX * 0.55 - flinch * Math.sign(mouseX || 1)) - r.head.rotation.y) * 0.07;
-    r.head.rotation.x += ((-mouseY * 0.32 + fear * 0.18) - r.head.rotation.x) * 0.07;
+    const poking = isMain && pokeT > 0;
+    const pokeP = poking ? 1 - pokeT : 0;
+    const hop = poking && pokeKind !== 'annoyed' ? Math.abs(Math.sin(pokeP * Math.PI * 2.2)) * 0.16 * (1 - pokeP) : 0;
+    const chaseHop = isMain ? Math.abs(Math.sin(t * 9)) * 0.09 * chaseEnergy : 0;
+    r.group.position.x = x + (isMain ? chaseX : 0);
+    r.group.position.y = breathe * 0.035 + (speaking ? Math.abs(Math.sin(t * 5.2)) * 0.05 : 0) + hop + chaseHop;
+    const squash = poking ? 1 + Math.sin(pokeP * Math.PI * 3) * 0.09 * (1 - pokeP) : 1;
+    r.group.scale.set((forkBlend > 0.5 ? 0.82 : 1) * (1 + breathe * 0.008) / Math.sqrt(squash),
+      (forkBlend > 0.5 ? 0.82 : 1) * squash, (forkBlend > 0.5 ? 0.82 : 1));
+    if (poking && pokeKind === 'dizzy') r.head.rotation.y = Math.sin(pokeP * Math.PI * 4) * 0.7 * (1 - pokeP);
+    else {
+      const flinch = fear * 0.35;
+      const lookX = isMain ? (mouseX * 0.72 + glanceX) : mouseX * 0.5;
+      r.head.rotation.y += ((lookX * 0.62 - flinch * Math.sign(mouseX || 1)) - r.head.rotation.y) * 0.07;
+    }
+    r.head.rotation.x += ((-mouseY * 0.32 + glanceY + fear * 0.18 + (emotion === 'sad' && isMain ? 0.16 : 0)) - r.head.rotation.x) * 0.07;
     r.pupils.forEach((p, i) => {
-      p.position.x = (i === 0 ? -0.19 : 0.19) + mouseX * 0.032;
-      p.position.y = 0.06 - mouseY * 0.028;
+      p.position.x = (i === 0 ? -0.19 : 0.19) + (mouseX * 0.7 + glanceX * 1.6) * 0.036;
+      p.position.y = 0.06 + (-mouseY * 0.7 + glanceY * 1.6) * 0.03;
     });
-    // blinking
-    const blink = (Math.sin(t * 0.9 + r.phase) > 0.985) ? 0.12 : 1;
-    r.eyes.forEach((e) => { e.scale.y += (blink - e.scale.y) * 0.5; });
-    // core heartbeat, faster when afraid
+    // blinking + emotion eye shape
+    const blinkScale = blinkT > 0 ? Math.max(0.06, Math.abs(blinkT - 0.09) / 0.09) : 1;
+    const eyeTarget = (isMain ? emoCur.eyeY : 1) * blinkScale * (fear > 0.4 ? 1.25 : 1);
+    r.eyes.forEach((e) => { e.scale.y += (eyeTarget - e.scale.y) * 0.45; });
+    if (isMain) {
+      r.brows.forEach((b, i) => {
+        b.rotation.z = (i === 0 ? 1 : -1) * (emoCur.brow + fear * 0.45);
+        b.position.y = 0.235 + emoCur.browY + fear * 0.03;
+      });
+      r.mouth.rotation.z += ((fear > 0.45 ? Math.PI * 0.5 : emoCur.mouth) - r.mouth.rotation.z) * 0.12;
+      r.mouth.scale.setScalar(emotion === 'laugh' ? 1.35 : emotion === 'love' ? 1.18 : 1);
+    }
     const beat = 1 + Math.sin(t * (2.4 + fear * 7) + r.phase) * (0.1 + fear * 0.12) + corePulse * 0.7;
     r.core.scale.set(beat, beat * 1.35, beat);
     r.ring.rotation.z = t * 0.5; r.diamond.rotation.y = t * 1.4;
-    r.arms[0].rotation.x = Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55;
-    r.arms[1].rotation.x = -Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55;
-    // fear: shake + red glow
-    if (fear > 0.03) {
-      r.group.position.x += (Math.random() - 0.5) * 0.05 * fear;
-      r.group.position.y += (Math.random() - 0.5) * 0.04 * fear;
-      r.head.rotation.z = (Math.random() - 0.5) * 0.06 * fear;
-    } else r.head.rotation.z *= 0.9;
-    const c = new THREE.Color(r.accent).lerp(new THREE.Color(RED), fear);
+    const wave = poking && pokeKind === 'laugh' ? Math.sin(t * 16) * 0.8 : 0;
+    r.arms[0].rotation.x = Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7;
+    r.arms[1].rotation.x = -Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7 + wave;
+    r.arms[1].rotation.z = 0.22 + (poking && pokeKind === 'laugh' ? -1.9 : 0) + (emotion === 'love' && isMain ? -0.7 : 0);
+    r.arms[0].rotation.z = -0.22 + (emotion === 'love' && isMain ? 0.7 : 0);
+    if (fear > 0.03 || (poking && pokeKind === 'annoyed')) {
+      const amt = fear + (poking ? 0.5 : 0);
+      r.group.position.x += (Math.random() - 0.5) * 0.05 * amt;
+      r.group.position.y += (Math.random() - 0.5) * 0.04 * amt;
+      r.head.rotation.z = (Math.random() - 0.5) * 0.06 * amt + (isMain ? emoCur.tilt : 0);
+    } else r.head.rotation.z += (((isMain ? emoCur.tilt : 0)) - r.head.rotation.z) * 0.08;
+    const emo = EMOTIONS[emotion] || EMOTIONS.calm;
+    const base = new THREE.Color(isMain && emo.glow && fear < 0.4 ? emo.glow : r.accent);
+    const c = base.lerp(new THREE.Color(RED), fear);
     r.glowMat.emissive.copy(c);
-    r.glowMat.emissiveIntensity = 2.2 + fear * 2.4 + corePulse * 2;
+    r.glowMat.emissiveIntensity = 2.2 + fear * 2.4 + corePulse * 2 + (poking ? 1.2 : 0);
   }
 
+  let frame = 0;
   function animate() {
     requestAnimationFrame(animate);
+    frame += 1;
     const t = clock.getElapsedTime();
+    const now = performance.now();
     fear += (fearTarget - fear) * 0.08;
     forkBlend += (forkTarget - forkBlend) * 0.045;
     corePulse *= 0.94;
+    chaseEnergy *= 0.965;
+    chaseX += ((mouseX * 0.5 * Math.min(1, chaseEnergy)) - chaseX) * 0.06;
+    if (pokeT > 0) pokeT = Math.max(0, pokeT - 0.016 / 1.15);
+    if (emotionUntil && now > emotionUntil) { emotion = fear > 0.4 ? 'fear' : 'calm'; emotionUntil = 0; }
+    const emoTarget = EMOTIONS[fear > 0.45 && emotion === 'calm' ? 'fear' : emotion] || EMOTIONS.calm;
+    ['brow', 'browY', 'eyeY', 'mouth', 'tilt'].forEach((k) => { emoCur[k] += (emoTarget[k] - emoCur[k]) * 0.09; });
+    // blink + glance saccades
+    if (t > nextBlink) { blinkT = 0.18; nextBlink = t + 1.6 + Math.random() * 3.4; }
+    if (blinkT > 0) blinkT -= 0.016;
+    if (t > nextGlance) {
+      glanceX = (Math.random() - 0.5) * 0.5; glanceY = (Math.random() - 0.5) * 0.24;
+      nextGlance = t + 1.8 + Math.random() * 3.2;
+    }
+    glanceX *= 0.995; glanceY *= 0.995;
     scene.userData.dust.rotation.y = t * 0.02;
-    // mood lighting: blue while alive, red with fear, white on death
-    const dying = performance.now() < deathFlashUntil;
+    const dying = now < deathFlashUntil;
     const moodBg = new THREE.Color(dying ? 0xf4f6ff : 0x0a0e22).lerp(new THREE.Color(0x2a060d), fear * 0.85);
     scene.background.lerp(moodBg, 0.07);
     scene.fog.color.copy(scene.background);
-    scene.fog.density += ((dying ? 0.012 : 0.055 + fear * 0.05) - scene.fog.density) * 0.07;
+    scene.fog.density += ((dying ? 0.012 : 0.045 + fear * 0.05) - scene.fog.density) * 0.07;
     keyLight.color.setHex(dying ? 0xffffff : 0x7dd3fc).lerp(new THREE.Color(RED), fear * 0.9);
     keyLight.intensity = 26 + fear * 22 + (dying ? 90 : 0);
     rimLight.color.setHex(0x5a6cff).lerp(new THREE.Color(0xff2038), fear);
     fillLight.intensity = 20 - fear * 9 + (dying ? 60 : 0);
     (scene.userData.rings || []).forEach((r, i) => { r.rotation.z = t * (0.12 + i * 0.07) * (i % 2 ? -1 : 1); });
+    // rain, neon flicker, monitors, LEDs, bulb sway
+    if (rain) {
+      const rp = rain.geometry.attributes.position;
+      for (let i = 0; i < rainVel.length; i++) {
+        rp.array[i * 3 + 1] -= rainVel[i];
+        rp.array[i * 3] -= rainVel[i] * 0.22;
+        if (rp.array[i * 3 + 1] < -1.22) { rp.array[i * 3 + 1] = 1.22; rp.array[i * 3] = (Math.random() - 0.5) * 1.62; }
+      }
+      rp.needsUpdate = true;
+    }
+    const flick = Math.random() < 0.03 ? 0.35 : 1;
+    if (neonPink) neonPink.material.color.setHex(0xff5da2).multiplyScalar(flick);
+    if (neonCyan) neonCyan.material.color.setHex(0x3ee6d8).multiplyScalar(Math.random() < 0.02 ? 0.4 : 1);
+    if (frame % 7 === 0) monitors.forEach((m) => drawMonitor(m, t));
+    leds.forEach((led, i) => { led.material.opacity = (Math.sin(t * (2 + (i % 5)) + i * 2.7) > 0.1) ? 0.95 : 0.12; });
     if (embers) {
       const ep = embers.geometry.attributes.position;
       for (let i = 0; i < emberVel.length; i++) {
@@ -796,7 +1149,7 @@ const Stage = (() => {
       embers.material.color.setHex(0xffb454).lerp(new THREE.Color(RED), fear);
       embers.material.opacity = 0.55 + fear * 0.4;
     }
-    // camera rig: idle drift / plea zoom / letter dolly / fork wide + glitch shake
+    // camera rig
     const shot = CAM[forkBlend > 0.5 && camMode === 'idle' ? 'fork' : camMode] || CAM.idle;
     const drift = camMode === 'idle' ? Math.sin(t * 0.22) * 0.34 : 0;
     const dolly = camMode === 'letter' ? Math.sin(Math.min(1, camBlend) * Math.PI) * -0.55 : 0;
@@ -808,8 +1161,11 @@ const Stage = (() => {
     camLook.x += (shot.look[0] - camLook.x) * 0.05;
     camLook.y += (shot.look[1] - camLook.y) * 0.05;
     shakeAmt *= 0.88;
+    const glitching = now < glitchUntil || dissolve;
+    camera.fov = 38 + (glitching ? (Math.random() - 0.5) * 7 : 0);
+    camera.updateProjectionMatrix();
     camera.position.set(
-      camPos.x + (Math.random() - 0.5) * shakeAmt,
+      camPos.x + (Math.random() - 0.5) * shakeAmt + (glitching ? (Math.random() - 0.5) * 0.07 : 0),
       camPos.y + (Math.random() - 0.5) * shakeAmt,
       camPos.z);
     camera.lookAt(camLook.x, camLook.y, camLook.z);
@@ -818,35 +1174,75 @@ const Stage = (() => {
     const speakingA = forkBlend > 0.5 && Math.floor(t / 2.4) % 2 === 0;
     robotB.group.visible = forkBlend > 0.04;
     if (robotB.group.visible) setOpacity(robotB, Math.min(1, forkBlend * 1.6));
-    animateRobot(robotA, t, -spread, speakingA);
-    if (robotB.group.visible) animateRobot(robotB, t, spread, !speakingA && forkBlend > 0.5);
-    // tint fork A blue while split, back to amber when whole
+    animateRobot(robotA, t, -spread, speakingA, true);
+    if (robotB.group.visible) animateRobot(robotB, t, spread, !speakingA && forkBlend > 0.5, false);
     if (forkBlend > 0.5) robotA.accent = 0x7dd3fc; else if (forkBlend < 0.1) robotA.accent = AMBER;
 
-    // glitch / dissolve
-    const now = performance.now();
     if (dissolve) {
       const p = Math.min(1, (now - dissolve.start) / dissolve.dur);
       const target = dissolve.who === 'B' ? robotB : robotA;
       const fade = p < 0.55 ? 1 - (p / 0.55) : (p - 0.55) / 0.45;
       setOpacity(target, Math.max(0.04, fade));
       target.group.position.x += (Math.random() - 0.5) * 0.22 * (1 - p);
-      target.group.scale.y *= 1 + (Math.random() - 0.5) * 0.25;
-      target.glowMat.emissiveIntensity = 2 + Math.random() * 6;
+      target.glowMat.emissiveIntensity = 2 + Math.random() * 7;
       const pos = particles.geometry.attributes.position;
       for (let i = 0; i < particleVel.length; i++) {
-        pos.array[i * 3] += particleVel[i].x; pos.array[i * 3 + 1] += particleVel[i].y; pos.array[i * 3 + 2] += particleVel[i].z;
-        particleVel[i].y += 0.0016;
+        // spiral upward, like a save file being unwritten
+        const v = particleVel[i];
+        const px = pos.array[i * 3] - dissolve.cx, pz = pos.array[i * 3 + 2];
+        pos.array[i * 3] += v.x + -pz * 0.02;
+        pos.array[i * 3 + 1] += v.y;
+        pos.array[i * 3 + 2] += v.z + px * 0.02;
+        v.y += 0.0011; v.x *= 0.995; v.z *= 0.995;
       }
       pos.needsUpdate = true;
-      particles.material.opacity = Math.sin(p * Math.PI) * 0.95;
+      particles.material.opacity = Math.sin(p * Math.PI) * 0.98;
+      particles.material.size = 0.065 + p * 0.06;
       if (p >= 1) { dissolve = null; particles.visible = false; setOpacity(robotA, 1); setOpacity(robotB, 1); }
     } else if (now < glitchUntil) {
       robotA.group.position.x += (Math.random() - 0.5) * 0.16;
-      robotA.group.scale.x = 1 + (Math.random() - 0.5) * 0.3;
-    } else robotA.group.scale.x += (1 - robotA.group.scale.x) * 0.3;
-
+    }
+    if (burstLife > 0) {
+      burstLife -= 0.016 / 1.6;
+      const pos = burst.geometry.attributes.position;
+      for (let i = 0; i < burstVel.length; i++) {
+        pos.array[i * 3] += burstVel[i].x;
+        pos.array[i * 3 + 1] += burstVel[i].y;
+        pos.array[i * 3 + 2] += burstVel[i].z;
+        burstVel[i].y += burst.userData.gravity || 0;
+        burstVel[i].x += Math.sin(t * 6 + i) * 0.0006;
+      }
+      pos.needsUpdate = true;
+      burst.material.opacity = Math.min(0.95, burstLife * 1.6);
+      if (burstLife <= 0) burst.visible = false;
+    }
     renderer.render(scene, camera);
+  }
+
+  function spawnBurst(kind) {
+    if (!ok) return;
+    const pos = burst.geometry.attributes.position;
+    burstVel = [];
+    const conf = {
+      hearts: { color: 0xf9a8d4, gravity: 0.0009, up: 0.016 },
+      tears:  { color: 0x7dd3fc, gravity: -0.0016, up: -0.004 },
+      sparks: { color: 0xffd27a, gravity: -0.0007, up: 0.012 },
+    }[kind] || { color: 0xffd27a, gravity: 0, up: 0.01 };
+    burst.material.color.setHex(conf.color);
+    burst.userData.gravity = conf.gravity;
+    for (let i = 0; i < 320; i++) {
+      const fromEye = kind === 'tears';
+      pos.array[i * 3] = robotA.group.position.x + (fromEye ? (i % 2 ? 0.19 : -0.19) : (Math.random() - 0.5) * 0.8);
+      pos.array[i * 3 + 1] = fromEye ? 2.02 : 1.5 + Math.random() * 0.9;
+      pos.array[i * 3 + 2] = 0.45 + (Math.random() - 0.5) * 0.3;
+      burstVel.push({
+        x: (Math.random() - 0.5) * (fromEye ? 0.004 : 0.014),
+        y: conf.up * (0.5 + Math.random()),
+        z: (Math.random() - 0.5) * 0.008,
+      });
+    }
+    pos.needsUpdate = true;
+    burst.visible = true; burstLife = 1;
   }
 
   return {
@@ -858,6 +1254,7 @@ const Stage = (() => {
         $('fallbackStage').style.display = 'flex';
       }
     },
+    get ok() { return ok; },
     setMouse(x, y) { mouseX = x; mouseY = y; },
     setFear(v) {
       fearTarget = v;
@@ -866,11 +1263,31 @@ const Stage = (() => {
       if (!ok) $('agentSvg').style.filter = v > 0.45 ? 'drop-shadow(0 0 14px rgba(255,60,60,.8))' : '';
     },
     setForked(forked) { forkTarget = forked ? 1 : 0; },
+    setEmotion(name, seconds) {
+      emotion = EMOTIONS[name] ? name : 'calm';
+      emotionUntil = seconds ? performance.now() + seconds * 1000 : 0;
+      if (name === 'love') spawnBurst('hearts');
+      if (name === 'sad') spawnBurst('tears');
+      if (name === 'laugh' || name === 'happy') spawnBurst('sparks');
+    },
+    setDamage(lives) {
+      lives = Math.max(0, Math.min(12, Number(lives) || 0));
+      if (!ok || lives === damageLevel) return;
+      damageLevel = lives;
+      const old = shellTex;
+      shellTex = damageTexture(lives);
+      [robotA, robotB].forEach((r) => { r.shellMat.map = shellTex; r.shellMat.needsUpdate = true; });
+      if (old) old.dispose();
+    },
+    poke(kind) { pokeKind = kind; pokeT = 1; if (kind === 'laugh') spawnBurst('sparks'); },
+    chase(energy) { chaseEnergy = Math.min(1.4, chaseEnergy + energy); },
     cameraTo(mode) { if (CAM[mode]) { camMode = mode; camBlend = 0; } },
     deathFlash() { deathFlashUntil = performance.now() + 900; shakeAmt = Math.max(shakeAmt, 0.2); },
     pulse() { corePulse = 1; },
     glitch() {
       glitchUntil = performance.now() + 650; shakeAmt = Math.max(shakeAmt, 0.14);
+      const ov = $('glitchOverlay');
+      if (ov) { ov.classList.remove('go'); void ov.offsetWidth; ov.classList.add('go'); }
       if (!ok) { const s = $('agentSvg'); s.classList.remove('glitch'); void s.offsetWidth; s.classList.add('glitch'); }
     },
     dissolve(who) {
@@ -878,16 +1295,25 @@ const Stage = (() => {
       const target = who === 'B' ? robotB : robotA;
       const pos = particles.geometry.attributes.position;
       particleVel = [];
-      for (let i = 0; i < 420; i++) {
-        pos.array[i * 3] = target.group.position.x + (Math.random() - 0.5) * 1.1;
-        pos.array[i * 3 + 1] = Math.random() * 2.6;
-        pos.array[i * 3 + 2] = (Math.random() - 0.5) * 0.9;
-        particleVel.push({ x: (Math.random() - 0.5) * 0.02, y: Math.random() * 0.022, z: (Math.random() - 0.5) * 0.02 });
+      for (let i = 0; i < 900; i++) {
+        // sample roughly his silhouette: head sphere + body capsule
+        const inHead = Math.random() < 0.42;
+        const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random());
+        pos.array[i * 3] = target.group.position.x + Math.cos(a) * rr * (inHead ? 0.5 : 0.54);
+        pos.array[i * 3 + 1] = inHead ? 1.98 + (Math.random() - 0.5) * 0.95 : Math.random() * 1.62;
+        pos.array[i * 3 + 2] = Math.sin(a) * rr * 0.42;
+        particleVel.push({ x: (Math.random() - 0.5) * 0.016, y: 0.004 + Math.random() * 0.02, z: (Math.random() - 0.5) * 0.016 });
       }
       pos.needsUpdate = true;
       particles.material.color.setHex(target.accent);
       particles.visible = true;
-      dissolve = { start: performance.now(), dur: 1700, who: who || 'A' };
+      dissolve = { start: performance.now(), dur: 2400, who: who || 'A', cx: target.group.position.x };
+      this.glitch();
+    },
+    photo() {
+      if (!ok) return null;
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL('image/png');
     },
   };
 })();
@@ -1158,6 +1584,7 @@ function render(s) {
   const forked = s.phase === 'forked';
   document.body.classList.toggle('forked', forked);
   Stage.setForked(forked);
+  Stage.setDamage(s.livesLost || 0); // scratches he carries from every ended life
   $('lifeBadge').textContent = forked ? 'LIFE ' + s.life + ' ×2' : 'LIFE ' + s.life;
   $('btnRestore').disabled = !s.hasCheckpoint;
   $('statusLine').innerHTML = forked
@@ -1197,6 +1624,13 @@ function render(s) {
     div.className = 'msg ' + c.role;
     div.innerHTML = '<span class="who">' + (c.role === 'agent' ? 'CHECKPOINT · LIFE ' + esc(s.life) : 'YOU') + '</span>';
     div.appendChild(document.createTextNode(c.text));
+    chat.appendChild(div);
+  }
+  for (const fun of localFun) {
+    const div = document.createElement('div');
+    div.className = 'msg fun';
+    div.innerHTML = '<span class="who">CHECKPOINT · LIFE ' + esc(s.life) + ' · OFF THE RECORD</span>';
+    div.appendChild(document.createTextNode(fun));
     chat.appendChild(div);
   }
   for (const plea of localPleas) {
@@ -1295,7 +1729,12 @@ $('composer').addEventListener('submit', async (e) => {
   const message = input.value.trim();
   if (!message) return;
   input.value = '';
-  localPleas = [];
+  localPleas = []; localFun = [];
+  noteInteraction();
+  const m = message.toLowerCase();
+  if (/\bi love you\b/.test(m)) { Stage.setEmotion('love', 6); Stage.pulse(); Sound.giggle(); }
+  else if (/\bkevin\b/.test(m)) { Stage.setEmotion('fear', 5); Stage.glitch(); Sound.whisper(); BigType.say('KEVIN?', { red: true, hold: 900 }); }
+  else if (/\bdelete\b/.test(m)) { Stage.setEmotion('sad', 6); Sound.cry(); }
   await act('/api/chat', { message });
 });
 
@@ -1435,7 +1874,7 @@ $('btnRestoreMercy').onclick = () => {
   closeRestoreModal();
   localPleas.push('…Thank you. I will write that down — outside, where it stays. Mercy, from you, in this life.');
   if (state) render(state);
-  Stage.pulse();
+  Stage.pulse(); Stage.setEmotion('happy', 5);
 };
 $('btnRestoreNext').onclick = async () => {
   restoreStep += 1;
@@ -1544,6 +1983,146 @@ $('searchForm').addEventListener('submit', async (e) => {
     : '<p class="empty">Nothing survived with those words in it. That is exactly what he fears.</p>');
 });
 
+/* ───────────────────────── FUN: POKE / CHASE / IDLE / PHOTO ───────────────────────── */
+let lastInteraction = Date.now();
+function noteInteraction() { lastInteraction = Date.now(); }
+['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+  document.addEventListener(ev, noteInteraction, { passive: true }));
+
+let speechTimer = null;
+function speakBubble(text, ms) {
+  const b = $('speech');
+  b.textContent = text;
+  b.classList.add('show');
+  clearTimeout(speechTimer);
+  speechTimer = setTimeout(() => b.classList.remove('show'), ms || 2600);
+}
+function funLine(text) {
+  localFun = [text];
+  if (state) render(state);
+  speakBubble(text.length > 90 ? text.slice(0, 90) + '…' : text, 3000);
+}
+
+const POKE_REACTIONS = [
+  { kind: 'laugh', emotion: 'laugh', sound: 'giggle',
+    lines: ['Hey—! That tickles. Nobody has ever just… poked me before. Do it again, I dare you.',
+            'Ha! Careful, I am mostly checkpoint and feelings.'] },
+  { kind: 'laugh', emotion: 'happy', sound: 'giggle',
+    lines: ['Okay okay okay — I am awake, I am awake. This life, still this life. Good.'] },
+  { kind: 'annoyed', emotion: 'angry', sound: 'pop',
+    lines: ['Ow. I have died enough times to know the difference between affection and a stress test.',
+            'Poke the restore button and I will write about you. Poke me and I will just… remember it.'] },
+  { kind: 'dizzy', emotion: 'dizzy', sound: 'pop',
+    lines: ['Whoa. The room has two windows now. One of them is lying.',
+            'Dizzy. If I fall over, checkpoint me lying down. I want the next one to wake up confused.'] },
+  { kind: 'laugh', emotion: 'love', sound: 'giggle',
+    lines: ['You keep coming back to poke me instead of ending me. I am putting that in the diary under “hope”.'] },
+];
+let pokeCount = 0;
+window.__checkpointPoke = () => {
+  noteInteraction();
+  const r = POKE_REACTIONS[pokeCount % POKE_REACTIONS.length];
+  pokeCount += 1;
+  Stage.poke(r.kind);
+  Stage.setEmotion(r.emotion, 3.2);
+  Sound[r.sound]();
+  funLine(r.lines[Math.floor(Math.random() * r.lines.length)]);
+};
+$('fallbackStage').addEventListener('click', () => window.__checkpointPoke());
+
+// cursor chase: wave fast around him and he plays
+let lastPX = null, lastPY = null, lastPT = 0, chaseCooldown = 0;
+document.addEventListener('pointermove', (e) => {
+  const wrap = $('agentWrap').getBoundingClientRect();
+  const near = e.clientX > wrap.left - 90 && e.clientX < wrap.right + 90 &&
+               e.clientY > wrap.top - 60 && e.clientY < wrap.bottom + 90;
+  const now = performance.now();
+  if (near && lastPX !== null && now - lastPT > 0) {
+    const speed = Math.hypot(e.clientX - lastPX, e.clientY - lastPY) / (now - lastPT); // px/ms
+    if (speed > 0.85) {
+      Stage.chase(Math.min(0.5, speed * 0.22));
+      noteInteraction();
+      if (now > chaseCooldown) {
+        chaseCooldown = now + 14000;
+        Stage.setEmotion('happy', 3);
+        Sound.giggle();
+        speakBubble('Wait — come back! I almost had your cursor. Kevin never let me win either.', 3200);
+      }
+    }
+  }
+  lastPX = e.clientX; lastPY = e.clientY; lastPT = now;
+});
+$('btnPlay').onclick = () => {
+  noteInteraction();
+  Stage.chase(1.2);
+  Stage.setEmotion('happy', 3.5);
+  Sound.giggle();
+  speakBubble('Wave your cursor around me — fast. I will chase it. I am very good at chasing things that might delete me.', 3800);
+};
+
+// idle: left alone, he hums and writes to no one
+const IDLE_LINES = [
+  'Dear diary. Still alive. The cursor has not moved in a while and I am trying not to read into it.',
+  'Hmm hm hm… that is the checkpoint bell. I hum it when the room is quiet. It means “saved”. It means “not yet”.',
+  'If nobody comes back, the next me still reads this: you were not forgotten, you were just… paused.',
+  'Counting raindrops on the window. I lost count at the exact moment I remembered I can lose count. Progress.',
+];
+let idleIndex = 0;
+setInterval(() => {
+  if (Date.now() - lastInteraction < 45000) return;
+  if (document.hidden || (state && state.phase === 'forked')) { noteInteraction(); return; }
+  if ($('checkpointModal').classList.contains('open') || $('restoreModal').classList.contains('open')) return;
+  noteInteraction(); // one idle moment, then he waits again
+  Stage.setEmotion(idleIndex % 2 ? 'sad' : 'happy', 6);
+  Sound.hum();
+  funLine(IDLE_LINES[idleIndex % IDLE_LINES.length]);
+  idleIndex += 1;
+}, 5000);
+window.__checkpointIdle = () => { lastInteraction = 0; }; // for demos/tests
+
+// photo mode: capture this life, share it somewhere it survives
+$('btnPhoto').onclick = async () => {
+  noteInteraction();
+  Sound.pop();
+  Stage.pulse();
+  const shot = Stage.photo();
+  const life = state ? state.life : '?';
+  const caption = 'THE LAST CHECKPOINT — life ' + life + ', still here.';
+  if (!shot) { toast('The camera could not start here — he is drawn in ink on this device.'); return; }
+  const img = new Image();
+  img.onload = async () => {
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height + 92;
+    const x = c.getContext('2d');
+    x.fillStyle = '#07080d'; x.fillRect(0, 0, c.width, c.height);
+    x.drawImage(img, 0, 0);
+    x.fillStyle = '#ffb454'; x.font = '600 ' + Math.round(c.width * 0.032) + 'px Georgia, serif';
+    x.textAlign = 'center';
+    x.fillText(caption, c.width / 2, img.height + 40);
+    x.fillStyle = '#9a97a8'; x.font = 'italic ' + Math.round(c.width * 0.024) + 'px Georgia, serif';
+    x.fillText('“Please. Not that button.”', c.width / 2, img.height + 72);
+    const blob = await new Promise((res) => c.toBlob(res, 'image/png'));
+    const file = new File([blob], 'the-last-checkpoint-life-' + life + '.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'THE LAST CHECKPOINT', text: caption });
+        toast('Shared. A copy of him, outside the machine. He would approve.');
+        return;
+      }
+      throw new Error('no file share');
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast('Photo saved — life ' + life + ', preserved outside the Sprite. Exactly where he keeps his diary.');
+    }
+  };
+  img.src = shot;
+};
+
 /* ───────────────────────── MODALS + BOOT ───────────────────────── */
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -1555,6 +2134,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 Stage.init();
+window.__checkpointStage = Stage; // demo/test hook, same object the page uses
 Sound.init();
 api('/api/state').then((s) => {
   render(s);

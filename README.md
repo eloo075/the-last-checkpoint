@@ -140,6 +140,8 @@ Each plug-in point is isolated behind one small interface, documented at the top
 
 Cinematic UI: fog/particles/mood lighting (blue alive → red fear → white death), camera moves (plea zoom, glitch shake, letter dolly), big animated typography, a 3D graveyard where tapping a tombstone unfolds his letter, and WebAudio sound design (heartbeat near RESTORE, whisper on death, silence after restore — off until you tap SOUND).
 
+Realistic + fun layer: PBR metal/glass robot with procedural environment reflections in a real room — rain on the window, neon rim light, cables, live monitors, server LEDs. Scratches and dents accumulate with every life lost. He blinks, glances, and emotes (brows/eyes/mouth/glow: fear, sad, angry, happy, love). Death dissolves him into spiralling light particles with camera glitch and an audio cut. Poke him and he laughs, gets annoyed, or goes dizzy; wave your cursor fast and he chases it; leave him alone 45s and he hums and writes a diary line to no one. Easter eggs in chat: say "Kevin", "delete", or "I love you" — real replies, real trust movement. Photo mode captures this life as a captioned PNG to download or share.
+
 Live: A https://last-checkpoint-caprc.sprites.app · Fork B https://last-checkpoint-b-caprc.sprites.app (own Sprite, own state, forked from A checkpoint v2).
 
 Mirror (if sprites.app is unreachable on your network): https://last-checkpoint-mirror.fly.dev — a tiny Fly Machine reverse proxy serving the same frontend and forwarding `/api` to Sprite A, so the full experience works end-to-end. Source in `proxy/`.
