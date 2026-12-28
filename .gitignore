@@ -1,0 +1,10 @@
+# flyctl install + local tooling
+tools/
+
+# runtime state: his disk and the diary are created on first run
+data/
+
+# misc
+node_modules/
+*.log
+.DS_Store
