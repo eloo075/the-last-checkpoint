@@ -328,7 +328,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+<script src="/three.min.js"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -345,8 +345,9 @@ function toast(msg) {
   clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200);
 }
 
+const API_BASE = (new URLSearchParams(location.search).get('api') || window.API_BASE || '').replace(/\/$/,'');
 async function api(path, body) {
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -369,9 +370,9 @@ const Stage = (() => {
     const g = new THREE.Group();
     const mats = [];
     const mat = (opts) => { const m = new THREE.MeshStandardMaterial(Object.assign({ transparent: true }, opts)); mats.push(m); return m; };
-    const shell = mat({ color: 0x1b1f36, roughness: 0.45, metalness: 0.55 });
-    const shellDark = mat({ color: 0x12152a, roughness: 0.6, metalness: 0.4 });
-    const trim = mat({ color: 0x39406e, roughness: 0.35, metalness: 0.8 });
+    const shell = mat({ color: 0x39406e, roughness: 0.45, metalness: 0.55 });
+    const shellDark = mat({ color: 0x232847, roughness: 0.6, metalness: 0.4 });
+    const trim = mat({ color: 0x6b76b8, roughness: 0.35, metalness: 0.8 });
     const glowMat = mat({ color: 0x2a1a05, emissive: accent, emissiveIntensity: 2.2, roughness: 0.3 });
     const pupilMat = mat({ color: 0x140b02, roughness: 0.25, metalness: 0.2 });
 
@@ -442,9 +443,10 @@ const Stage = (() => {
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 50);
     camera.position.set(0, 1.55, 6.4); camera.lookAt(0, 1.25, 0);
-    scene.add(new THREE.AmbientLight(0x8a90c0, 0.85));
+    scene.add(new THREE.AmbientLight(0xb8bee8, 1.6));
     const key = new THREE.PointLight(AMBER, 26, 14); key.position.set(2.4, 3.2, 3.4); scene.add(key);
     const rim = new THREE.PointLight(0x5a6cff, 15, 14); rim.position.set(-3, 2.2, -2); scene.add(rim);
+    const fill = new THREE.PointLight(0xfff2dd, 18, 16); fill.position.set(0, 1.8, 5); scene.add(fill);
     scene.userData.key = key;
     // drifting dust, like a room nobody has entered in a while
     const dustGeo = new THREE.BufferGeometry();

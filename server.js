@@ -588,11 +588,12 @@ const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const send = (code, body, type = 'application/json') => {
-    res.writeHead(code, { 'Content-Type': type });
+    res.writeHead(code, { 'Content-Type': type, 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type' });
     res.end(type === 'application/json' ? JSON.stringify(body) : body);
   };
 
   try {
+    if (req.method === 'OPTIONS') return send(204, '');
     if (url.pathname.startsWith('/api/') && req.method === 'GET') {
       if (url.pathname === '/api/state') {
         await connector.refreshDiary();
