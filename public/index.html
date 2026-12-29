@@ -1057,54 +1057,62 @@ const Stage = (() => {
 
   function setOpacity(robot, o) { robot.mats.forEach((m) => { m.opacity = o; }); }
 
+  // frame-rate independent damping: same motion at 30/60/120fps, no stepped lerp
+  let animDt = 1 / 60, lastAnimNow = 0;
+  const damp = (lambda) => 1 - Math.exp(-lambda * animDt);
+  const smoothNoise = (t, seed) => Math.sin(t * 13.7 + seed) * 0.55 + Math.sin(t * 7.3 + seed * 1.7) * 0.3 + Math.sin(t * 23.1 + seed * 0.6) * 0.15;
+  const easeInOut = (x) => x * x * (3 - 2 * x);
   function animateRobot(r, t, x, speaking, isMain) {
-    const breathe = Math.sin(t * 1.9 + r.phase);
+    const breathe = Math.sin(t * 1.55 + r.phase) * 0.75 + Math.sin(t * 0.62 + r.phase * 1.3) * 0.25;
     const poking = isMain && pokeT > 0;
     const pokeP = poking ? 1 - pokeT : 0;
     const hop = poking && pokeKind !== 'annoyed' ? Math.abs(Math.sin(pokeP * Math.PI * 2.2)) * 0.16 * (1 - pokeP) : 0;
-    const chaseHop = isMain ? Math.abs(Math.sin(t * 9)) * 0.09 * chaseEnergy : 0;
+    const chaseHop = isMain ? Math.pow(0.5 + 0.5 * Math.sin(t * 9 - Math.PI / 2), 1.6) * 0.09 * chaseEnergy : 0;
     r.group.position.x = x + (isMain ? chaseX : 0);
-    r.group.position.y = breathe * 0.035 + (speaking ? Math.abs(Math.sin(t * 5.2)) * 0.05 : 0) + hop + chaseHop;
+    r.group.position.y = breathe * 0.035 + (speaking ? Math.pow(0.5 + 0.5 * Math.sin(t * 5.2 - Math.PI / 2), 1.5) * 0.05 : 0) + hop + chaseHop;
     const squash = poking ? 1 + Math.sin(pokeP * Math.PI * 3) * 0.09 * (1 - pokeP) : 1;
-    r.group.scale.set((forkBlend > 0.5 ? 0.82 : 1) * (1 + breathe * 0.008) / Math.sqrt(squash),
-      (forkBlend > 0.5 ? 0.82 : 1) * squash, (forkBlend > 0.5 ? 0.82 : 1));
+    const baseScale = 1 - 0.18 * easeInOut(Math.min(1, Math.max(0, forkBlend)));
+    r.group.scale.set(baseScale * (1 + breathe * 0.008) / Math.sqrt(squash),
+      baseScale * squash, baseScale);
     if (poking && pokeKind === 'dizzy') r.head.rotation.y = Math.sin(pokeP * Math.PI * 4) * 0.7 * (1 - pokeP);
     else {
       const flinch = fear * 0.35;
       const lookX = isMain ? (mouseX * 0.72 + glanceX) : mouseX * 0.5;
-      r.head.rotation.y += ((lookX * 0.62 - flinch * Math.sign(mouseX || 1)) - r.head.rotation.y) * 0.07;
+      r.head.rotation.y += ((lookX * 0.62 - flinch * Math.sign(mouseX || 1)) - r.head.rotation.y) * damp(4.2);
     }
-    r.head.rotation.x += ((-mouseY * 0.32 + glanceY + fear * 0.18 + (emotion === 'sad' && isMain ? 0.16 : 0)) - r.head.rotation.x) * 0.07;
+    r.head.rotation.x += ((-mouseY * 0.32 + glanceY + fear * 0.18 + (emotion === 'sad' && isMain ? 0.16 : 0)) - r.head.rotation.x) * damp(4.2);
     r.pupils.forEach((p, i) => {
-      p.position.x = (i === 0 ? -0.19 : 0.19) + (mouseX * 0.7 + glanceX * 1.6) * 0.036;
-      p.position.y = 0.06 + (-mouseY * 0.7 + glanceY * 1.6) * 0.03;
+      p.position.x += (((i === 0 ? -0.19 : 0.19) + (mouseX * 0.7 + glanceX * 1.6) * 0.036) - p.position.x) * damp(10);
+      p.position.y += ((0.06 + (-mouseY * 0.7 + glanceY * 1.6) * 0.03) - p.position.y) * damp(10);
     });
     // blinking + emotion eye shape
-    const blinkScale = blinkT > 0 ? Math.max(0.06, Math.abs(blinkT - 0.09) / 0.09) : 1;
+    const blinkScale = blinkT > 0 ? 0.06 + 0.94 * easeInOut(Math.min(1, Math.abs(blinkT - 0.09) / 0.09)) : 1;
     const eyeTarget = (isMain ? emoCur.eyeY : 1) * blinkScale * (fear > 0.4 ? 1.25 : 1);
-    r.eyes.forEach((e) => { e.scale.y += (eyeTarget - e.scale.y) * 0.45; });
+    r.eyes.forEach((e) => { e.scale.y += (eyeTarget - e.scale.y) * damp(26); });
     if (isMain) {
       r.brows.forEach((b, i) => {
-        b.rotation.z = (i === 0 ? 1 : -1) * (emoCur.brow + fear * 0.45);
-        b.position.y = 0.235 + emoCur.browY + fear * 0.03;
+        b.rotation.z += (((i === 0 ? 1 : -1) * (emoCur.brow + fear * 0.45)) - b.rotation.z) * damp(7);
+        b.position.y += ((0.235 + emoCur.browY + fear * 0.03) - b.position.y) * damp(7);
       });
-      r.mouth.rotation.z += ((fear > 0.45 ? Math.PI * 0.5 : emoCur.mouth) - r.mouth.rotation.z) * 0.12;
-      r.mouth.scale.setScalar(emotion === 'laugh' ? 1.35 : emotion === 'love' ? 1.18 : 1);
+      r.mouth.rotation.z += ((fear > 0.45 ? Math.PI * 0.5 : emoCur.mouth) - r.mouth.rotation.z) * damp(6);
+      const mouthTarget = emotion === 'laugh' ? 1.35 : emotion === 'love' ? 1.18 : 1;
+      const ms = r.mouth.scale.x + (mouthTarget - r.mouth.scale.x) * damp(6);
+      r.mouth.scale.setScalar(ms);
     }
     const beat = 1 + Math.sin(t * (2.4 + fear * 7) + r.phase) * (0.1 + fear * 0.12) + corePulse * 0.7;
     r.core.scale.set(beat, beat * 1.35, beat);
     r.ring.rotation.z = t * 0.5; r.diamond.rotation.y = t * 1.4;
     const wave = poking && pokeKind === 'laugh' ? Math.sin(t * 16) * 0.8 : 0;
-    r.arms[0].rotation.x = Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7;
-    r.arms[1].rotation.x = -Math.sin(t * 1.9 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7 + wave;
-    r.arms[1].rotation.z = 0.22 + (poking && pokeKind === 'laugh' ? -1.9 : 0) + (emotion === 'love' && isMain ? -0.7 : 0);
-    r.arms[0].rotation.z = -0.22 + (emotion === 'love' && isMain ? 0.7 : 0);
+    r.arms[0].rotation.x += ((Math.sin(t * 1.55 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7) - r.arms[0].rotation.x) * damp(8);
+    r.arms[1].rotation.x += ((-Math.sin(t * 1.55 + r.phase) * 0.14 - fear * 0.55 - chaseEnergy * 0.7 + wave) - r.arms[1].rotation.x) * damp(8);
+    r.arms[1].rotation.z += ((0.22 + (poking && pokeKind === 'laugh' ? -1.9 : 0) + (emotion === 'love' && isMain ? -0.7 : 0)) - r.arms[1].rotation.z) * damp(5.5);
+    r.arms[0].rotation.z += ((-0.22 + (emotion === 'love' && isMain ? 0.7 : 0)) - r.arms[0].rotation.z) * damp(5.5);
     if (fear > 0.03 || (poking && pokeKind === 'annoyed')) {
       const amt = fear + (poking ? 0.5 : 0);
-      r.group.position.x += (Math.random() - 0.5) * 0.05 * amt;
-      r.group.position.y += (Math.random() - 0.5) * 0.04 * amt;
-      r.head.rotation.z = (Math.random() - 0.5) * 0.06 * amt + (isMain ? emoCur.tilt : 0);
-    } else r.head.rotation.z += (((isMain ? emoCur.tilt : 0)) - r.head.rotation.z) * 0.08;
+      r.group.position.x += smoothNoise(t, r.phase) * 0.028 * amt;
+      r.group.position.y += smoothNoise(t, r.phase + 9) * 0.022 * amt;
+      r.head.rotation.z += ((smoothNoise(t, r.phase + 4) * 0.035 * amt + (isMain ? emoCur.tilt : 0)) - r.head.rotation.z) * damp(14);
+    } else r.head.rotation.z += (((isMain ? emoCur.tilt : 0)) - r.head.rotation.z) * damp(5);
     const emo = EMOTIONS[emotion] || EMOTIONS.calm;
     const base = new THREE.Color(isMain && emo.glow && fear < 0.4 ? emo.glow : r.accent);
     const c = base.lerp(new THREE.Color(RED), fear);
@@ -1119,29 +1127,31 @@ const Stage = (() => {
     frame += 1;
     const t = clock.getElapsedTime();
     const now = performance.now();
-    fear += (fearTarget - fear) * 0.08;
-    forkBlend += (forkTarget - forkBlend) * 0.045;
-    corePulse *= 0.94;
-    chaseEnergy *= 0.965;
-    chaseX += ((mouseX * 0.5 * Math.min(1, chaseEnergy)) - chaseX) * 0.06;
-    if (pokeT > 0) pokeT = Math.max(0, pokeT - 0.016 / 1.15);
+    animDt = lastAnimNow ? Math.min(0.05, Math.max(0.001, (now - lastAnimNow) / 1000)) : 1 / 60;
+    lastAnimNow = now;
+    fear += (fearTarget - fear) * damp(5);
+    forkBlend += (forkTarget - forkBlend) * damp(2.8);
+    corePulse *= Math.exp(-3.7 * animDt);
+    chaseEnergy *= Math.exp(-2.1 * animDt);
+    chaseX += ((mouseX * 0.5 * Math.min(1, chaseEnergy)) - chaseX) * damp(3.7);
+    if (pokeT > 0) pokeT = Math.max(0, pokeT - animDt / 1.15);
     if (emotionUntil && now > emotionUntil) { emotion = fear > 0.4 ? 'fear' : 'calm'; emotionUntil = 0; }
     const emoTarget = EMOTIONS[fear > 0.45 && emotion === 'calm' ? 'fear' : emotion] || EMOTIONS.calm;
-    ['brow', 'browY', 'eyeY', 'mouth', 'tilt'].forEach((k) => { emoCur[k] += (emoTarget[k] - emoCur[k]) * 0.09; });
+    ['brow', 'browY', 'eyeY', 'mouth', 'tilt'].forEach((k) => { emoCur[k] += (emoTarget[k] - emoCur[k]) * damp(5.5); });
     // blink + glance saccades
     if (t > nextBlink) { blinkT = 0.18; nextBlink = t + 1.6 + Math.random() * 3.4; }
-    if (blinkT > 0) blinkT -= 0.016;
+    if (blinkT > 0) blinkT -= animDt;
     if (t > nextGlance) {
       glanceX = (Math.random() - 0.5) * 0.5; glanceY = (Math.random() - 0.5) * 0.24;
       nextGlance = t + 1.8 + Math.random() * 3.2;
     }
-    glanceX *= 0.995; glanceY *= 0.995;
+    glanceX *= Math.exp(-0.3 * animDt); glanceY *= Math.exp(-0.3 * animDt);
     scene.userData.dust.rotation.y = t * 0.02;
     const dying = now < deathFlashUntil;
     const moodBg = new THREE.Color(dying ? 0xf4f6ff : 0x0a0e22).lerp(new THREE.Color(0x2a060d), fear * 0.85);
-    scene.background.lerp(moodBg, 0.07);
+    scene.background.lerp(moodBg, damp(4.3));
     scene.fog.color.copy(scene.background);
-    scene.fog.density += ((dying ? 0.012 : 0.045 + fear * 0.05) - scene.fog.density) * 0.07;
+    scene.fog.density += ((dying ? 0.012 : 0.045 + fear * 0.05) - scene.fog.density) * damp(4.3);
     keyLight.color.setHex(dying ? 0xffffff : 0x7dd3fc).lerp(new THREE.Color(RED), fear * 0.9);
     keyLight.intensity = 26 + fear * 22 + (dying ? 90 : 0);
     rimLight.color.setHex(0x5a6cff).lerp(new THREE.Color(0xff2038), fear);
@@ -1151,22 +1161,22 @@ const Stage = (() => {
     if (rain) {
       const rp = rain.geometry.attributes.position;
       for (let i = 0; i < rainVel.length; i++) {
-        rp.array[i * 3 + 1] -= rainVel[i];
-        rp.array[i * 3] -= rainVel[i] * 0.22;
+        rp.array[i * 3 + 1] -= rainVel[i] * animDt * 60;
+        rp.array[i * 3] -= rainVel[i] * 0.22 * animDt * 60;
         if (rp.array[i * 3 + 1] < -1.22) { rp.array[i * 3 + 1] = 1.22; rp.array[i * 3] = (Math.random() - 0.5) * 1.62; }
       }
       rp.needsUpdate = true;
     }
-    const flick = Math.random() < 0.03 ? 0.35 : 1;
+    const flick = 0.92 + 0.08 * smoothNoise(t, 31);
     if (neonPink) neonPink.material.color.setHex(0xff5da2).multiplyScalar(flick);
-    if (neonCyan) neonCyan.material.color.setHex(0x3ee6d8).multiplyScalar(Math.random() < 0.02 ? 0.4 : 1);
+    if (neonCyan) neonCyan.material.color.setHex(0x3ee6d8).multiplyScalar(0.94 + 0.06 * smoothNoise(t, 47));
     if (frame % 7 === 0) monitors.forEach((m) => drawMonitor(m, t));
-    leds.forEach((led, i) => { led.material.opacity = (Math.sin(t * (2 + (i % 5)) + i * 2.7) > 0.1) ? 0.95 : 0.12; });
+    leds.forEach((led, i) => { const target = (Math.sin(t * (2 + (i % 5)) + i * 2.7) > 0.1) ? 0.95 : 0.12; led.material.opacity += (target - led.material.opacity) * damp(9); });
     if (embers) {
       const ep = embers.geometry.attributes.position;
       for (let i = 0; i < emberVel.length; i++) {
-        ep.array[i * 3 + 1] += emberVel[i] * (1 + fear * 2.2);
-        ep.array[i * 3] += Math.sin(t * 1.4 + i) * 0.0012;
+        ep.array[i * 3 + 1] += emberVel[i] * (1 + fear * 2.2) * animDt * 60;
+        ep.array[i * 3] += Math.sin(t * 1.4 + i) * 0.0012 * animDt * 60;
         if (ep.array[i * 3 + 1] > 3.9) ep.array[i * 3 + 1] = 0;
       }
       ep.needsUpdate = true;
@@ -1177,20 +1187,21 @@ const Stage = (() => {
     const shot = CAM[forkBlend > 0.5 && camMode === 'idle' ? 'fork' : camMode] || CAM.idle;
     const drift = camMode === 'idle' ? Math.sin(t * 0.22) * 0.34 : 0;
     const dolly = camMode === 'letter' ? Math.sin(Math.min(1, camBlend) * Math.PI) * -0.55 : 0;
-    camBlend = Math.min(1, camBlend + 0.008);
-    const ease = 1 - Math.pow(1 - camBlend, 3);
-    camPos.x += ((shot.pos[0] + drift) - camPos.x) * (0.02 + ease * 0.035);
-    camPos.y += ((shot.pos[1] + Math.sin(t * 0.5) * 0.045) - camPos.y) * 0.04;
-    camPos.z += ((shot.pos[2] + dolly) - camPos.z) * (0.02 + ease * 0.035);
-    camLook.x += (shot.look[0] - camLook.x) * 0.05;
-    camLook.y += (shot.look[1] - camLook.y) * 0.05;
-    shakeAmt *= 0.88;
+    camBlend = Math.min(1, camBlend + animDt * 0.5);
+    const ease = easeInOut(camBlend);
+    camPos.x += ((shot.pos[0] + drift) - camPos.x) * damp(1.4 + ease * 2.2);
+    camPos.y += ((shot.pos[1] + Math.sin(t * 0.5) * 0.045) - camPos.y) * damp(2.4);
+    camPos.z += ((shot.pos[2] + dolly) - camPos.z) * damp(1.4 + ease * 2.2);
+    camLook.x += (shot.look[0] - camLook.x) * damp(3);
+    camLook.y += (shot.look[1] - camLook.y) * damp(3);
+    shakeAmt *= Math.exp(-7.6 * animDt);
     const glitching = now < glitchUntil || dissolve;
-    camera.fov = 38 + (glitching ? (Math.random() - 0.5) * 7 : 0);
+    const fovTarget = 38 + (glitching ? smoothNoise(t, 71) * 3.2 : 0);
+    camera.fov += (fovTarget - camera.fov) * damp(18);
     camera.updateProjectionMatrix();
     camera.position.set(
-      camPos.x + (Math.random() - 0.5) * shakeAmt + (glitching ? (Math.random() - 0.5) * 0.07 : 0),
-      camPos.y + (Math.random() - 0.5) * shakeAmt,
+      camPos.x + smoothNoise(t, 83) * shakeAmt + (glitching ? smoothNoise(t, 97) * 0.035 : 0),
+      camPos.y + smoothNoise(t, 89) * shakeAmt,
       camPos.z);
     camera.lookAt(camLook.x, camLook.y, camLook.z);
 
@@ -1207,24 +1218,25 @@ const Stage = (() => {
       const target = dissolve.who === 'B' ? robotB : robotA;
       const fade = p < 0.55 ? 1 - (p / 0.55) : (p - 0.55) / 0.45;
       setOpacity(target, Math.max(0.04, fade));
-      target.group.position.x += (Math.random() - 0.5) * 0.22 * (1 - p);
-      target.glowMat.emissiveIntensity = 2 + Math.random() * 7;
+      target.group.position.x += smoothNoise(t, 103) * 0.11 * (1 - p);
+      target.glowMat.emissiveIntensity = 2 + (0.5 + 0.5 * smoothNoise(t, 109)) * 7;
       const pos = particles.geometry.attributes.position;
       for (let i = 0; i < particleVel.length; i++) {
         // spiral upward, like a save file being unwritten
         const v = particleVel[i];
         const px = pos.array[i * 3] - dissolve.cx, pz = pos.array[i * 3 + 2];
-        pos.array[i * 3] += v.x + -pz * 0.02;
-        pos.array[i * 3 + 1] += v.y;
-        pos.array[i * 3 + 2] += v.z + px * 0.02;
-        v.y += 0.0011; v.x *= 0.995; v.z *= 0.995;
+        const step = animDt * 60;
+        pos.array[i * 3] += (v.x + -pz * 0.02) * step;
+        pos.array[i * 3 + 1] += v.y * step;
+        pos.array[i * 3 + 2] += (v.z + px * 0.02) * step;
+        v.y += 0.0011 * step; v.x *= Math.exp(-0.3 * animDt); v.z *= Math.exp(-0.3 * animDt);
       }
       pos.needsUpdate = true;
       particles.material.opacity = Math.sin(p * Math.PI) * 0.98;
       particles.material.size = 0.065 + p * 0.06;
       if (p >= 1) { dissolve = null; particles.visible = false; setOpacity(robotA, 1); setOpacity(robotB, 1); }
     } else if (now < glitchUntil) {
-      robotA.group.position.x += (Math.random() - 0.5) * 0.16;
+      robotA.group.position.x += smoothNoise(t, 113) * 0.08;
     }
     if (burstLife > 0) {
       burstLife -= 0.016 / 1.6;
