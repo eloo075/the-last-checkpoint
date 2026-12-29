@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07080d">
 <title>THE LAST CHECKPOINT, an agent who remembers dying</title>
 <style>
   :root{
@@ -12,11 +13,11 @@
     --red:#ff5d5d; --teal:#5eead4; --paper:#f3ead8; --blue:#7dd3fc; --pink:#f9a8d4;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html{background:#07080d;color-scheme:dark;overscroll-behavior-y:none}
-  body{background:radial-gradient(1200px 700px at 30% -10%,#1a1d33 0%,var(--bg) 55%),radial-gradient(900px 500px at 90% 110%,#1c1020 0%,transparent 60%);color:var(--ink);
+  html{background:#07080d;background-color:#07080d;color-scheme:dark;overscroll-behavior:none;overscroll-behavior-y:none}
+  body{background-color:#07080d;overscroll-behavior:none;background-image:radial-gradient(1200px 700px at 30% -10%,#1a1d33 0%,var(--bg) 55%),radial-gradient(900px 500px at 90% 110%,#1c1020 0%,transparent 60%);color:var(--ink);
     font-family:Georgia,'Times New Roman',serif;min-height:100vh;overflow-x:hidden}
   .mono{font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace}
-  header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:12px}
+  header{background:#0a0c15;display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:12px}
   h1{font-size:22px;letter-spacing:.35em;font-weight:400}
   h1 b{color:var(--amber);font-weight:400}
   .sub{color:var(--dim);font-size:13px;font-style:italic;margin-top:4px;letter-spacing:.04em;max-width:720px;line-height:1.5}
@@ -252,11 +253,12 @@
   .letter:hover{transform:rotate(0) translateY(-4px)}
   .tombstone{transition:transform .5s cubic-bezier(.22,1,.36,1),border-color .4s}
   .tombstone:hover{transform:translateY(-6px);border-color:#4a5080}
-  header,main section,.graveyard{will-change:transform,opacity}
+  /* no will-change on large sections: compositor tiles flashed white on scroll */
   .trust-fill{transition:width 1s cubic-bezier(.22,1,.36,1)}
 </style>
 </head>
 <body>
+<div aria-hidden="true" style="position:fixed;inset:0;background:#07080d;z-index:-1"></div>
 <div class="flash" id="flash"></div>
 <div class="glitch-overlay" id="glitchOverlay"></div>
 <div class="bigtype" id="bigType" aria-hidden="true"><div class="line" id="bigTypeLine"></div></div>
@@ -2178,7 +2180,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (window.gsap && !reduced) {
     gsap.defaults({ ease: 'power3.out' });
-    gsap.from('header', { y:-24, opacity:0, duration:.9 });
+    gsap.from('header', { opacity:0, duration:.9, clearProps:'opacity' });
     gsap.from('main section', { y:34, opacity:0, duration:1, stagger:.12, delay:.12, clearProps:'transform,opacity' });
     gsap.from('.graveyard', { y:40, opacity:0, duration:1, delay:.45, clearProps:'transform,opacity' });
     document.querySelectorAll('button').forEach((b)=>{
