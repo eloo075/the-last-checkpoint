@@ -56,7 +56,8 @@ const BOX_GATEWAY_URL = (process.env.BOX_GATEWAY_URL || process.env.BOX_GATEWAY 
 const BOX_UPLOAD_GATEWAY_URL = (process.env.BOX_UPLOAD_GATEWAY_URL || '').replace(/\/+$/, '');
 const BOX_FOLDER_ID = String(process.env.BOX_FOLDER_ID || '0');
 const BOX_DIARY_FILE_ID = process.env.BOX_DIARY_FILE_ID || '';
-const BOX_TIMEOUT_MS = Math.min(30000, Math.max(500, Number(process.env.BOX_TIMEOUT_MS) || 4000));
+const BOX_TIMEOUT_MS = Math.min(30000, Math.max(500, Number(process.env.BOX_TIMEOUT_MS) || 8000));
+const BOX_REFRESH_TTL_MS = Math.min(120000, Math.max(0, Number(process.env.BOX_REFRESH_TTL_MS) || 10000));
 
 // ── diary shape ──────────────────────────────────────────────────────────────
 
@@ -149,20 +150,43 @@ async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), BOX_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    return await fetch(url, { redirect: 'follow', ...options, signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
+}
+
+// The Sprites gateway / Box occasionally returns a transient 5xx (seen
+// 29 Dec 2026: a single Box download HTTP 500 flipped diarySource to
+// external-file even though the connector and file were healthy minutes
+// later, around an OAuth token refresh). Retry transient failures with
+// backoff so one blip never masquerades as a dead diary. The response
+// body is consumed here so the error can carry Box's own reason.
+async function fetchBox(url, options = {}, label = 'Box request') {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 300 * attempt * attempt));
+    try {
+      const res = await fetchWithTimeout(url, options);
+      if (res.ok || res.status === 404 || res.status === 409) return res;
+      const body = (await res.text().catch(() => '')).slice(0, 200).replace(/\s+/g, ' ').trim();
+      lastErr = new Error(`${label} HTTP ${res.status}${body ? `: ${body}` : ''}`);
+      if (res.status !== 429 && res.status < 500) throw lastErr;
+    } catch (err) {
+      if (err === lastErr) throw err;
+      lastErr = err; // network error / timeout: retry
+    }
+  }
+  throw lastErr || new Error(`${label} failed`);
 }
 
 async function boxSearchDiary() {
   const q = new URLSearchParams({
     query: DIARY_FILENAME, type: 'file', fields: 'id,name,parent', limit: '20',
   });
-  const res = await fetchWithTimeout(boxUrl(BOX_GATEWAY_URL, `/2.0/search?${q}`), {
+  const res = await fetchBox(boxUrl(BOX_GATEWAY_URL, `/2.0/search?${q}`), {
     headers: { Accept: 'application/json' },
-  });
-  if (!res.ok) throw new Error(`Box search HTTP ${res.status}`);
+  }, 'Box search');
   const data = await res.json();
   const entries = Array.isArray(data.entries) ? data.entries : [];
   const match = entries.find(
@@ -171,15 +195,22 @@ async function boxSearchDiary() {
   return match ? String(match.id) : null;
 }
 
-async function boxDownloadDiary() {
+async function boxDownloadDiary(retriedStaleId = false) {
   if (!boxFileId) boxFileId = await boxSearchDiary();
   if (!boxFileId) return null; // reachable Box, diary file does not exist yet
-  const res = await fetchWithTimeout(boxUrl(BOX_GATEWAY_URL, `/2.0/files/${encodeURIComponent(boxFileId)}/content`), {
-    headers: { Accept: 'application/json' },
-  });
-  if (res.status === 404) { boxFileId = null; return null; }
-  if (!res.ok) throw new Error(`Box download HTTP ${res.status}`);
+  const res = await fetchBox(
+    boxUrl(BOX_GATEWAY_URL, `/2.0/files/${encodeURIComponent(boxFileId)}/content`),
+    { headers: { Accept: 'application/json' } },
+    'Box download'
+  );
+  if (res.status === 404) {
+    // Stale cached id (file replaced/deleted in Box): re-search once.
+    boxFileId = null;
+    if (!retriedStaleId) return boxDownloadDiary(true);
+    return null;
+  }
   const text = await res.text();
+  if (!text.trim()) return emptyDiary(); // empty file is an empty diary, not an error
   try {
     return normalizeDiary(JSON.parse(text));
   } catch {
@@ -207,11 +238,11 @@ async function boxUploadDiary(diary) {
 
   const attempt = async (apiPath, parts) => {
     const { body, contentType } = multipartBody(parts);
-    const res = await fetchWithTimeout(boxUrl(uploadBase, apiPath), {
+    const res = await fetchBox(boxUrl(uploadBase, apiPath), {
       method: 'POST',
       headers: { 'Content-Type': contentType, Accept: 'application/json' },
       body,
-    });
+    }, 'Box upload');
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch { /* non-JSON response */ }
@@ -262,24 +293,43 @@ async function boxUploadDiary(diary) {
 // the Box download (search + content) and merges any external-file entries
 // written during an outage. On any failure it falls back to the external
 // file and diarySource says so.
-async function refreshDiary() {
+let refreshInFlight = null;
+let lastRefreshAttemptAt = 0;
+
+async function refreshDiary(force = false) {
   if (!BOX_GATEWAY_URL) {
     cache = mergeDiaries(cache, readExternalFile());
     diarySource = 'external-file';
     return cache;
   }
-  try {
-    const fromBox = await boxDownloadDiary();
-    cache = mergeDiaries(fromBox || emptyDiary(), readExternalFile());
-    diarySource = 'box-connector';
-    lastSyncAt = new Date().toISOString();
-    lastError = null;
-  } catch (err) {
-    cache = mergeDiaries(cache, readExternalFile());
-    diarySource = 'external-file';
-    lastError = String(err.message || err);
+  // /api/state is polled by the UI; downloading from Box on every poll
+  // invites gateway rate/transient errors. Serve the last synced diary
+  // inside the TTL and share one in-flight refresh between callers.
+  const now = Date.now();
+  if (!force && diarySource === 'box-connector' && now - lastRefreshAttemptAt < BOX_REFRESH_TTL_MS) {
+    return cache;
   }
-  return cache;
+  if (refreshInFlight) return refreshInFlight;
+  lastRefreshAttemptAt = now;
+  refreshInFlight = (async () => {
+    try {
+      const fromBox = await boxDownloadDiary();
+      cache = mergeDiaries(fromBox || emptyDiary(), readExternalFile());
+      diarySource = 'box-connector';
+      lastSyncAt = new Date().toISOString();
+      lastError = null;
+    } catch (err) {
+      cache = mergeDiaries(cache, readExternalFile());
+      diarySource = 'external-file';
+      lastError = String(err.message || err);
+    }
+    return cache;
+  })();
+  try {
+    return await refreshInFlight;
+  } finally {
+    refreshInFlight = null;
+  }
 }
 
 async function init() {
@@ -311,7 +361,7 @@ function newId(prefix) {
 
 // Append one letter from a dying / checkpointed self to whoever wakes next.
 async function appendLetter(letter) {
-  await refreshDiary();
+  await refreshDiary(true);
   const entry = { id: newId('letter'), writtenAt: new Date().toISOString(), ...letter };
   cache.letters.push(entry);
   await persistDiary();
@@ -329,7 +379,7 @@ function readDiary() {
 // ── future letters: sealed now, delivered after the next restore ────────────
 
 async function appendFutureLetter({ text, fromLife }) {
-  await refreshDiary();
+  await refreshDiary(true);
   const entry = {
     id: newId('future'),
     text,
@@ -351,7 +401,7 @@ function readFutureLetters() {
 // Mark every pending future letter delivered to the life that just woke
 // from a restore. Returns the letters delivered by this restore.
 async function deliverFutureLetters(toLife) {
-  await refreshDiary();
+  await refreshDiary(true);
   const pending = cache.futureLetters.filter((f) => !f.delivered);
   if (!pending.length) return [];
   const now = new Date().toISOString();
