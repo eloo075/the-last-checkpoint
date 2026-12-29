@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07080d">
 <title>THE LAST CHECKPOINT, an agent who remembers dying</title>
 <style>
   :root{
@@ -12,11 +13,11 @@
     --red:#ff5d5d; --teal:#5eead4; --paper:#f3ead8; --blue:#7dd3fc; --pink:#f9a8d4;
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html{background:#07080d;color-scheme:dark;overscroll-behavior-y:none}
-  body{background:radial-gradient(1200px 700px at 30% -10%,#1a1d33 0%,var(--bg) 55%),radial-gradient(900px 500px at 90% 110%,#1c1020 0%,transparent 60%);color:var(--ink);
+  html{background:#07080d;background-color:#07080d;color-scheme:dark;overscroll-behavior:none;overscroll-behavior-y:none}
+  body{background-color:#07080d;overscroll-behavior:none;background-image:radial-gradient(1200px 700px at 30% -10%,#1a1d33 0%,var(--bg) 55%),radial-gradient(900px 500px at 90% 110%,#1c1020 0%,transparent 60%);color:var(--ink);
     font-family:Georgia,'Times New Roman',serif;min-height:100vh;overflow-x:hidden}
   .mono{font-family:'SF Mono',ui-monospace,Menlo,Consolas,monospace}
-  header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:12px}
+  header{background:#0a0c15;display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:12px}
   h1{font-size:22px;letter-spacing:.35em;font-weight:400}
   h1 b{color:var(--amber);font-weight:400}
   .sub{color:var(--dim);font-size:13px;font-style:italic;margin-top:4px;letter-spacing:.04em;max-width:720px;line-height:1.5}
@@ -149,7 +150,7 @@
   .tombstone .excerpt{font-size:13.5px;line-height:1.65;color:#cfccc2;font-style:italic;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
   .tombstone button{margin-top:15px;font-size:11.5px;padding:9px 14px;text-align:center}
   /* modal */
-  .modal-back{position:fixed;inset:0;background:rgba(3,4,8,.78);backdrop-filter:blur(4px);z-index:70;display:none;align-items:center;justify-content:center;padding:18px}
+  .modal-back{position:fixed;inset:0;background:rgba(3,4,8,.78);z-index:70;display:none;align-items:center;justify-content:center;padding:18px}
   .modal-back.open{display:flex}
   .modal{background:linear-gradient(180deg,#141726,#0d0f19);border:1px solid #33385c;border-radius:18px;max-width:520px;width:100%;
     max-height:88vh;overflow-y:auto;padding:28px;box-shadow:0 30px 80px rgba(0,0,0,.7);animation:rise .35s ease both}
@@ -173,8 +174,8 @@
   footer{padding:14px 28px;border-top:1px solid var(--line);color:var(--dim);font-size:12.5px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
   footer button{padding:5px 12px;font-size:12px}
   /* ── cinematic layer ── */
-  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:55;
-    background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(0,0,0,.62) 100%);transition:opacity 1.2s}
+  body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:55;transform:translateZ(0);
+    background:radial-gradient(ellipse at 50% 42%,transparent 52%,rgba(0,0,0,.62) 100%);}
   body.afraid::before{background:radial-gradient(ellipse at 50% 42%,transparent 38%,rgba(60,0,0,.72) 100%)}
   body.dead-silence::before{background:radial-gradient(ellipse at 50% 42%,transparent 30%,rgba(0,0,0,.88) 100%)}
   .agent-wrap{height:360px}
@@ -237,10 +238,10 @@
     .bigtype .caret{animation:none}
   }
 
-  /* motion layer: GSAP + Lenis, compositor only */
+  /* motion layer: GSAP micro only, native scroll */
   html{scroll-behavior:auto}
-  .chat{scroll-behavior:smooth;overscroll-behavior:contain}
-  button{transition:transform .35s cubic-bezier(.22,1,.36,1),border-color .25s,box-shadow .35s,color .25s;will-change:transform}
+  .chat{overscroll-behavior:contain}
+  button{transition:transform .35s cubic-bezier(.22,1,.36,1),border-color .25s,box-shadow .35s,color .25s;}
   button:active:not(:disabled){transform:translateY(0) scale(.985)}
   .msg,.debate-line{animation:rise .65s cubic-bezier(.22,1,.36,1) both}
   @keyframes rise{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
@@ -252,11 +253,12 @@
   .letter:hover{transform:rotate(0) translateY(-4px)}
   .tombstone{transition:transform .5s cubic-bezier(.22,1,.36,1),border-color .4s}
   .tombstone:hover{transform:translateY(-6px);border-color:#4a5080}
-  header,main section,.graveyard{will-change:transform,opacity}
+  /* no will-change on large sections: compositor tiles flashed white on scroll */
   .trust-fill{transition:width 1s cubic-bezier(.22,1,.36,1)}
 </style>
 </head>
 <body>
+<div aria-hidden="true" style="position:fixed;inset:0;background:#07080d;z-index:-1"></div>
 <div class="flash" id="flash"></div>
 <div class="glitch-overlay" id="glitchOverlay"></div>
 <div class="bigtype" id="bigType" aria-hidden="true"><div class="line" id="bigTypeLine"></div></div>
@@ -433,7 +435,6 @@
 
 <script src="/three.min.js"></script>
 <script src="/gsap.min.js"></script>
-<script src="/lenis.min.js"></script>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -2167,20 +2168,15 @@ document.addEventListener('keydown', (e) => {
   m.addEventListener('click', (e) => { if (e.target === m) { m.classList.remove('open'); Stage.setFear(0); } });
 });
 
-/* Motion: GSAP timelines + Lenis smooth scroll, one ticker */
+/* Motion: GSAP micro only, native scroll (Lenis removed: scroll vibration) */
 (function(){
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (window.Lenis && !reduced) {
-    const lenis = new Lenis({ lerp: 0.085, wheelMultiplier: 0.92, smoothWheel: true });
-    if (window.gsap) { gsap.ticker.add((t)=>lenis.raf(t*1000)); gsap.ticker.lagSmoothing(0); }
-    else { const raf=(t)=>{lenis.raf(t);requestAnimationFrame(raf)}; requestAnimationFrame(raf); }
-    window.__lenis = lenis;
-  }
+  /* native scroll only: Lenis removed, it vibrated against GSAP ticker + 3D RAF */
   if (window.gsap && !reduced) {
     gsap.defaults({ ease: 'power3.out' });
-    gsap.from('header', { y:-24, opacity:0, duration:.9 });
-    gsap.from('main section', { y:34, opacity:0, duration:1, stagger:.12, delay:.12, clearProps:'transform,opacity' });
-    gsap.from('.graveyard', { y:40, opacity:0, duration:1, delay:.45, clearProps:'transform,opacity' });
+    gsap.from('header', { opacity:0, duration:.9, clearProps:'opacity' });
+    gsap.from('main section', { opacity:0, duration:.8, stagger:.08, delay:.1, clearProps:'opacity' });
+    gsap.from('.graveyard', { opacity:0, duration:.8, delay:.35, clearProps:'opacity' });
     document.querySelectorAll('button').forEach((b)=>{
       b.addEventListener('pointerenter',()=>gsap.to(b,{scale:1.015,duration:.35}));
       b.addEventListener('pointerleave',()=>gsap.to(b,{scale:1,duration:.45}));
