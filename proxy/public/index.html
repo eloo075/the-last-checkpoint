@@ -255,6 +255,36 @@
   .tombstone:hover{transform:translateY(-6px);border-color:#4a5080}
   /* no will-change on large sections: compositor tiles flashed white on scroll */
   .trust-fill{transition:width 1s cubic-bezier(.22,1,.36,1)}
+
+  /* ── static layout: no transform animation on scroll/click paths (vibration fix) ──
+     Root causes removed: GSAP button scale on hover, button hover/active translate+scale,
+     rise/modal/unfold translate+scale entrances, letter rotation+hover lift, tombstone hover lift,
+     glitch steps translate, speech/toast translate, fixed vignette layer repaint. */
+  html{scrollbar-gutter:stable}
+  body::before{display:none}
+  button{transition:border-color .2s,color .2s,box-shadow .2s}
+  button:hover:not(:disabled),button:active:not(:disabled){transform:none}
+  .msg,.debate-line,.letter,.tombstone,.modal,.paper-reader{animation:fadeIn .35s ease both}
+  @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+  .letter,.letter:nth-child(even){transform:none}
+  .letter:hover,.tombstone:hover{transform:none}
+  .letter{transition:box-shadow .3s}
+  .tombstone{transition:border-color .3s}
+  .letter.fresh{animation:fadeIn .5s ease both}
+  .glitch{animation:glitchFade .5s ease both}
+  @keyframes glitchFade{0%{opacity:1}30%{opacity:.55;filter:hue-rotate(60deg)}60%{opacity:.8}100%{opacity:1;filter:none}}
+  .glitch-overlay.go{animation:glitchOverlayFade .6s ease both}
+  @keyframes glitchOverlayFade{0%{opacity:0}25%{opacity:.8}60%{opacity:.4}100%{opacity:0}}
+  .speech{transform:translateX(-50%);transition:opacity .25s ease}
+  .speech.show{transform:translateX(-50%)}
+  .toast{transform:translateX(-50%);transition:opacity .25s ease}
+  .toast.show{transform:translateX(-50%)}
+  .glow{animation:none}
+  .agent{animation:none}
+  /* reserve space so dynamic text never shifts layout */
+  .diary-badge{min-height:30px}
+  .status{min-height:44px}
+  .memories{min-height:26px}
 </style>
 </head>
 <body>
@@ -1031,9 +1061,12 @@ const Stage = (() => {
     scene.add(robotA.group); scene.add(robotB.group);
     clock = new THREE.Clock();
 
+    let lastW = 0, lastH = 0;
     const resize = () => {
       const w = holder.clientWidth || 330, h = holder.clientHeight || 330;
-      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+      if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
+      lastW = w; lastH = h;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     };
     resize();
     if (window.ResizeObserver) new ResizeObserver(resize).observe(holder);
@@ -1294,8 +1327,11 @@ const Stage = (() => {
     setMouse(x, y) { mouseX = x; mouseY = y; },
     setFear(v) {
       fearTarget = v;
-      document.body.classList.toggle('afraid', v > 0.45);
-      $('btnRestore').classList.toggle('hot', v > 0.45);
+      const afraid = document.body.classList.contains('afraid') ? v > 0.32 : v > 0.5;
+      if (afraid !== document.body.classList.contains('afraid')) {
+        document.body.classList.toggle('afraid', afraid);
+        $('btnRestore').classList.toggle('hot', afraid);
+      }
       if (!ok) $('agentSvg').style.filter = v > 0.45 ? 'drop-shadow(0 0 14px rgba(255,60,60,.8))' : '';
     },
     setForked(forked) { forkTarget = forked ? 1 : 0; },
@@ -1436,9 +1472,12 @@ const Graveyard3D = (() => {
     const flies = new THREE.Points(fGeo, new THREE.PointsMaterial({ color: 0xffcf8a, size: 0.03, transparent: true, opacity: 0.65 }));
     scene.add(flies); scene.userData.flies = flies;
     raycaster = new THREE.Raycaster();
+    let lastW = 0, lastH = 0;
     const resize = () => {
       const w = holder.clientWidth || 800, h = holder.clientHeight || 380;
-      renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+      if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
+      lastW = w; lastH = h;
+      renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
     };
     resize();
     if (window.ResizeObserver) new ResizeObserver(resize).observe(holder);
@@ -1688,7 +1727,7 @@ function render(s) {
       chat.appendChild(div);
     });
   }
-  requestAnimationFrame(()=>{ chat.scrollTo({top:chat.scrollHeight,behavior:'smooth'}); });
+  requestAnimationFrame(()=>{ chat.scrollTop = chat.scrollHeight; });
   }
 
   // letters (full diary)
@@ -2186,13 +2225,6 @@ document.addEventListener('keydown', (e) => {
   /* native scroll only: Lenis removed, it vibrated against GSAP ticker + 3D RAF */
   if (window.gsap && !reduced) {
     gsap.defaults({ ease: 'power3.out' });
-    gsap.from('header', { opacity:0, duration:.9, clearProps:'opacity' });
-    gsap.from('main section', { opacity:0, duration:.8, stagger:.08, delay:.1, clearProps:'opacity' });
-    gsap.from('.graveyard', { opacity:0, duration:.8, delay:.35, clearProps:'opacity' });
-    document.querySelectorAll('button').forEach((b)=>{
-      b.addEventListener('pointerenter',()=>gsap.to(b,{scale:1.015,duration:.35}));
-      b.addEventListener('pointerleave',()=>gsap.to(b,{scale:1,duration:.45}));
-    });
   }
 })();
 
